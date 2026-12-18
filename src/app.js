@@ -750,8 +750,8 @@
             appState.roleVisible
               ? `
                 <div class="role-badge">
-                  <div class="role-icon ${isMiner ? 'miner' : 'saboteur'}">
-                    ${isMiner ? '⛏️' : '💣'}
+                  <div class="role-icon">
+                    ${SVG.renderDwarfPortraitSVG(viewingHuman.role, 48)}
                   </div>
                   <div>
                     <div class="role-name ${isMiner ? 'miner' : 'saboteur'}">
@@ -1079,11 +1079,14 @@
           const isM = p.role === 'miner';
           return `
             <div class="summary-row">
-              <div>
-                <strong>${escHtml(p.name)}</strong>
-                <span style="margin-left:8px; color:${isM ? '#facc15' : '#f87171'}; font-size:0.82rem;">
-                  ${isM ? '⛏️ ' + tr('roleMiner') : '💣 ' + tr('roleSaboteur')}
-                </span>
+              <div style="display:flex; align-items:center; gap:9px;">
+                ${SVG.renderDwarfPortraitSVG(p.role, 32)}
+                <div>
+                  <strong>${escHtml(p.name)}</strong>
+                  <div style="color:${isM ? '#facc15' : '#f87171'}; font-size:0.78rem; font-weight:700;">
+                    ${isM ? tr('roleMiner') : tr('roleSaboteur')}
+                  </div>
+                </div>
               </div>
               <div>
                 ${
