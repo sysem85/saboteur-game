@@ -1139,8 +1139,201 @@ body {
 }
 
 .board-cell.just-placed {
-  animation: tilePopIn 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: tilePopIn 0.44s cubic-bezier(0.34, 1.56, 0.64, 1);
   z-index: 4;
+}
+
+.board-cell.cell-start {
+  animation: lanternPulse 3.2s ease-in-out infinite;
+}
+
+.board-cell.cell-crystal {
+  animation: crystalGlow 2.8s ease-in-out infinite;
+}
+
+.board-cell.cell-goal-revealed {
+  animation: goalFlip3D 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lanternPulse {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45)); }
+  50% { filter: drop-shadow(0 0 16px rgba(251, 191, 36, 0.9)); }
+}
+
+@keyframes crystalGlow {
+  0%, 100% { filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.35)); }
+  50% { filter: drop-shadow(0 0 13px rgba(34, 211, 238, 0.85)); }
+}
+
+@keyframes goalFlip3D {
+  0% {
+    transform: perspective(500px) rotateY(180deg) scale(0.8);
+    filter: brightness(1.8);
+  }
+  60% {
+    transform: perspective(500px) rotateY(-12deg) scale(1.12);
+    filter: brightness(1.3);
+  }
+  100% {
+    transform: perspective(500px) rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+/* Foil holographic shimmer on special / rare cards */
+.hand-card.rare-card {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(251, 191, 36, 0.72);
+}
+
+.hand-card.rare-card::after {
+  content: '';
+  position: absolute;
+  top: -60%;
+  left: -120%;
+  width: 65%;
+  height: 220%;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  transform: rotate(20deg);
+  animation: foilSweep 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes foilSweep {
+  0%, 60% { left: -120%; }
+  100% { left: 165%; }
+}
+
+/* Comic center-screen action splash */
+.fx-splash {
+  position: fixed;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9997;
+  font-family: 'Cinzel', 'Noto Sans TC', sans-serif;
+  font-size: clamp(1.9rem, 5.5vw, 3.2rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  text-shadow: 0 5px 0 rgba(0, 0, 0, 0.75), 0 0 28px rgba(0, 0, 0, 0.85);
+  animation: comicSplash 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-splash-gold { color: #fde047; }
+.fx-splash-danger { color: #fb923c; }
+.fx-splash-good { color: #4ade80; }
+.fx-splash-info { color: #38bdf8; }
+
+@keyframes comicSplash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3) rotate(-10deg);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18) rotate(3deg);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -75%) scale(1.2);
+  }
+}
+
+/* Floating cartoon emoji reaction bubbles */
+.emoji-bar {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 5px;
+  z-index: 10;
+  background: rgba(20, 16, 13, 0.84);
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+}
+
+.emoji-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  font-size: 1.15rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.emoji-btn:hover {
+  transform: scale(1.28) translateY(-2px);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.fx-emoji-bubble {
+  position: fixed;
+  bottom: 140px;
+  transform: translateX(-50%);
+  z-index: 9998;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  animation: emojiFloatUp 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-emoji-big {
+  font-size: 3.1rem;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
+}
+
+.fx-emoji-name {
+  background: rgba(17, 15, 13, 0.88);
+  border: 1px solid var(--border-gold);
+  color: var(--amber-bright);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-top: -4px;
+}
+
+@keyframes emojiFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 30px) scale(0.4);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.2);
+  }
+  30% {
+    transform: translate(-50%, -25px) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -160px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -230px) scale(0.85);
+  }
 }
 
 @keyframes tilePopIn {

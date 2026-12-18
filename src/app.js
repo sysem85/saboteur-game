@@ -236,16 +236,19 @@
       FX.sfxClick();
       FX.showToast(`🤏 ${formatLog(latest)}`, 'gold');
     } else if (latest.key === 'logQuakeGoals') {
-      FX.triggerEffect('rockfall');
+      FX.triggerEffect('quake');
       FX.showToast(formatLog(latest), 'danger');
     } else if (latest.key === 'logPassHands') {
       FX.triggerEffect('map');
+      FX.showSplash('🌀 PASS HANDS!', 'gold');
       FX.showToast(formatLog(latest), 'gold');
     } else if (latest.key === 'logMassRepair') {
       FX.triggerEffect('repair');
+      FX.showSplash('⚡ ALL FIXED!', 'good');
       FX.showToast(formatLog(latest), 'good');
     } else if (latest.key === 'logGoldRain') {
       FX.sfxGoldWin();
+      FX.showSplash('💎 +1 GOLD!', 'gold');
       FX.spawnBurst(window.innerWidth / 2, window.innerHeight * 0.45, {
         count: 34,
         shape: 'coin',
@@ -255,6 +258,14 @@
         life: 60,
       });
       FX.showToast(formatLog(latest), 'gold');
+    } else if (latest.key === 'logTrapped') {
+      FX.triggerEffect('break');
+      FX.showSplash('🔒 JAILED!', 'danger');
+      FX.showToast(`🔒 ${formatLog(latest)}`, 'danger');
+    } else if (latest.key === 'logSwapHat') {
+      FX.triggerEffect('map');
+      FX.showSplash('🎩 SWAP HATS!', 'info');
+      FX.showToast(`🎩 ${formatLog(latest)}`, 'gold');
     }
   }
 
@@ -328,6 +339,9 @@
     swapHatNotice: (newRole) => {
       appState.swapHatModal = { newRole };
       render();
+    },
+    emoji: (emoji, senderName) => {
+      FX.spawnEmojiBubble(emoji, senderName);
     },
     guestAction: (senderId, payload, conn) => {
       // Host validates and executes Guest's move
@@ -1247,6 +1261,9 @@
       const extraClass = [
         isRockfallTarget ? 'rockfall-target' : isMapTarget ? 'map-target' : '',
         appState.lastPlacedKey === key ? 'just-placed' : '',
+        cell.kind === 'start' ? 'cell-start' : '',
+        cell.crystals > 0 ? 'cell-crystal' : '',
+        cell.kind === 'goal' && cell.revealed ? 'cell-goal-revealed' : '',
       ]
         .filter(Boolean)
         .join(' ');
@@ -1302,9 +1319,15 @@
               card.type === 'path'
                 ? SVG.renderPathSVG(card, isSel ? appState.rotated : false, {})
                 : SVG.renderActionCardSVG(card);
+            const isRare =
+              (card.type === 'path' && (card.door || card.ladder || card.bridge || card.crystals > 0)) ||
+              (card.type === 'action' &&
+                ['quake_goals', 'pass_hands', 'mass_repair', 'gold_rain', 'swap_hat', 'swap_hand', 'thief', 'rockfall'].includes(
+                  card.subtype
+                ));
             return `
               <div
-                class="hand-card ${isSel ? 'selected' : ''} ${!canInteractHand ? 'disabled-card' : ''}"
+                class="hand-card ${isSel ? 'selected' : ''} ${isRare ? 'rare-card' : ''} ${!canInteractHand ? 'disabled-card' : ''}"
                 data-select-card="${idx}"
               >
                 <div class="hand-card-art">${artHtml}</div>
@@ -1354,6 +1377,13 @@
             style="transform: translate(${appState.panX}px, ${appState.panY}px) scale(${appState.zoom});"
           >
             ${boardCellsHtml.join('')}
+          </div>
+          <div class="emoji-bar">
+            <button class="emoji-btn" data-send-emoji="😈">😈</button>
+            <button class="emoji-btn" data-send-emoji="😂">😂</button>
+            <button class="emoji-btn" data-send-emoji="😱">😱</button>
+            <button class="emoji-btn" data-send-emoji="👍">👍</button>
+            <button class="emoji-btn" data-send-emoji="🙏">🙏</button>
           </div>
           <div class="board-controls">
             <button class="btn btn-sm" data-action="zoom-out">－</button>
@@ -1702,7 +1732,7 @@
     if (!vp) return;
 
     vp.addEventListener('mousedown', (e) => {
-      if (e.target.closest('.board-cell.valid-spot, .board-cell.rockfall-target, .board-cell.map-target, .board-controls')) {
+      if (e.target.closest('.board-cell.valid-spot, .board-cell.rockfall-target, .board-cell.map-target, .board-controls, .emoji-bar')) {
         return;
       }
       appState.isDragging = true;
@@ -1727,7 +1757,7 @@
     vp.addEventListener(
       'touchstart',
       (e) => {
-        if (e.target.closest('.board-controls')) return;
+        if (e.target.closest('.board-controls, .emoji-bar')) return;
         if (e.touches.length === 1) {
           if (e.target.closest('.board-cell.valid-spot, .board-cell.rockfall-target, .board-cell.map-target')) {
             return;
@@ -1836,9 +1866,20 @@
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest(
-      '[data-action], [data-lobby-tab], [data-expansion], [data-preset], [data-sab-mode], [data-set-count], [data-toggle-ai], [data-remove-room-ai], [data-select-card], [data-place-spot], [data-target-player], [data-rockfall], [data-map-goal], [data-confirm-repair]'
+      '[data-action], [data-send-emoji], [data-lobby-tab], [data-expansion], [data-preset], [data-sab-mode], [data-set-count], [data-toggle-ai], [data-remove-room-ai], [data-select-card], [data-place-spot], [data-target-player], [data-rockfall], [data-map-goal], [data-confirm-repair]'
     );
     if (!el) return;
+
+    const emoji = el.getAttribute('data-send-emoji');
+    if (emoji) {
+      const me = appState.game ? getViewingHuman(appState.game) : null;
+      const senderName = me ? me.name : '';
+      FX.spawnEmojiBubble(emoji, senderName);
+      if (appState.onlineMode) {
+        NET.sendEmoji(emoji, senderName);
+      }
+      return;
+    }
 
     const lobbyTab = el.getAttribute('data-lobby-tab');
     if (lobbyTab) {

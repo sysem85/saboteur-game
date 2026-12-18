@@ -295,6 +295,14 @@
         const sender = this.roomPlayers.find((p) => p.peerId === conn.peer);
         if (!sender) return;
         this.emit('guestAction', sender.id, msg.payload, conn);
+        return;
+      }
+
+      if (msg.type === 'emoji' && this.inMatch) {
+        const sender = this.roomPlayers.find((p) => p.peerId === conn.peer);
+        const name = sender ? sender.name : '';
+        this.broadcastEmoji(msg.emoji, name, conn.peer);
+        this.emit('emoji', msg.emoji, name);
       }
     }
 
@@ -405,6 +413,23 @@
       }
     }
 
+    broadcastEmoji(emoji, senderName, excludePeerId = null) {
+      if (this.role !== 'host') return;
+      for (const [pid, conn] of this.conns.entries()) {
+        if (pid !== excludePeerId && conn && conn.open) {
+          conn.send({ type: 'emoji', emoji, senderName });
+        }
+      }
+    }
+
+    sendEmoji(emoji, senderName) {
+      if (this.role === 'host') {
+        this.broadcastEmoji(emoji, senderName);
+      } else if (this.role === 'guest' && this.hostConn && this.hostConn.open) {
+        this.hostConn.send({ type: 'emoji', emoji, senderName });
+      }
+    }
+
     // ==================== GUEST SIDE ====================
     joinRoom(rawCode, guestName) {
       this.disconnect();
@@ -499,6 +524,9 @@
           }
           if (msg.type === 'swap_hat_notice') {
             this.emit('swapHatNotice', msg.newRole);
+          }
+          if (msg.type === 'emoji') {
+            this.emit('emoji', msg.emoji, msg.senderName);
           }
         });
 
