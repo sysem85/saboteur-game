@@ -271,9 +271,10 @@
 
   function resetBoardCamera() {
     const isMobile = window.innerWidth <= 768;
-    appState.zoom = isMobile ? 0.56 : 0.92;
-    appState.panX = -4 * CELL_SIZE * appState.zoom;
-    appState.panY = 0;
+    const fitZoom = Math.max(0.46, Math.min(0.92, (window.innerWidth - 24) / (9.4 * CELL_SIZE)));
+    appState.zoom = isMobile ? fitZoom : 0.92;
+    appState.panX = -4.5 * CELL_SIZE * appState.zoom;
+    appState.panY = -0.5 * CELL_SIZE * appState.zoom;
   }
 
   function clearAITimer() {
@@ -804,8 +805,8 @@
                 ? `<span class="pill">🌐 ${escHtml(appState.onlineRoomCode)}</span>`
                 : ''
             }
-            <span class="pill pill-gold">⛏ ${tr('roundLabel', { round: g.round })}</span>
-            <span class="pill">🃏 ${tr('deckLeft')}: ${deckLen} ${tr('cardsUnit')}</span>
+            <span class="pill pill-gold">⛏ <span class="hide-mobile">${tr('roundLabel', { round: g.round })}</span><span class="show-mobile-inline">${g.round}/3</span></span>
+            <span class="pill">🃏 <span class="hide-mobile">${tr('deckLeft')}: </span>${deckLen}</span>
           </div>
         `
         : '';
@@ -819,11 +820,11 @@
         ${statusHtml}
         <div class="top-actions">
           <button class="btn btn-sm" data-action="toggle-mute" title="Sound">${FX.muted ? '🔇' : '🔊'}</button>
-          <button class="btn btn-sm" data-action="toggle-rules">📖 ${tr('rulesBtn')}</button>
-          <button class="btn btn-sm" data-action="toggle-lang">🌐 ${tr('langBtn')}</button>
+          <button class="btn btn-sm" data-action="toggle-rules">📖<span class="hide-mobile"> ${tr('rulesBtn')}</span></button>
+          <button class="btn btn-sm" data-action="toggle-lang">🌐<span class="hide-mobile"> ${tr('langBtn')}</span></button>
           ${
             appState.screen === 'game'
-              ? `<button class="btn btn-sm" data-action="go-lobby">🏠 ${tr('newGameBtn')}</button>`
+              ? `<button class="btn btn-sm" data-action="go-lobby">🏠<span class="hide-mobile"> ${tr('newGameBtn')}</span></button>`
               : ''
           }
         </div>
@@ -1387,7 +1388,7 @@
           </div>
           <div class="board-controls">
             <button class="btn btn-sm" data-action="zoom-out">－</button>
-            <button class="btn btn-sm" data-action="zoom-reset">🎯 ${tr('zoomReset')}</button>
+            <button class="btn btn-sm" data-action="zoom-reset">🎯<span class="hide-mobile"> ${tr('zoomReset')}</span></button>
             <button class="btn btn-sm" data-action="zoom-in">＋</button>
           </div>
         </section>
