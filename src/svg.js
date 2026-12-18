@@ -633,6 +633,64 @@
       `;
     }
 
+    if (card.subtype === 'quake_goals') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#2c130e" stroke="#f97316" stroke-width="2.5"/>
+            <path d="M10 62L32 22l10 18 10-22 18 44z" fill="#7c2d12" stroke="#fb923c" stroke-width="2"/>
+            <path d="M36 10l-6 20 8-2-6 20 16-24-8 2z" fill="#fde047"/>
+            <circle cx="22" cy="24" r="7" fill="#1c140e" stroke="#facc15" stroke-width="1.8"/>
+            <text x="22" y="28" text-anchor="middle" font-size="11" font-weight="900" fill="#fde047">?</text>
+            <circle cx="58" cy="24" r="7" fill="#1c140e" stroke="#facc15" stroke-width="1.8"/>
+            <text x="58" y="28" text-anchor="middle" font-size="11" font-weight="900" fill="#fde047">?</text>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'pass_hands') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#1b1636" stroke="#a855f7" stroke-width="2.5"/>
+            <circle cx="40" cy="40" r="22" fill="none" stroke="#c084fc" stroke-width="4" stroke-dasharray="28 10"/>
+            <polygon points="62,36 69,47 55,46" fill="#fde047"/>
+            <polygon points="18,44 11,33 25,34" fill="#fde047"/>
+            <rect x="31" y="29" width="18" height="22" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'mass_repair') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#0d291a" stroke="#4ade80" stroke-width="2.5"/>
+            <path d="M44 12L24 44h16l-6 24 24-34H42z" fill="#fde047" stroke="#16a34a" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M16 22l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" fill="#86efac"/>
+            <path d="M62 56l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" fill="#86efac"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'gold_rain') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#3b2608" stroke="#fde047" stroke-width="2.5"/>
+            <circle cx="28" cy="30" r="10" fill="#facc15" stroke="#a16207" stroke-width="2"/>
+            <circle cx="52" cy="26" r="9" fill="#fde047" stroke="#a16207" stroke-width="2"/>
+            <circle cx="40" cy="48" r="14" fill="#facc15" stroke="#854d0e" stroke-width="2.2"/>
+            <text x="40" y="54" text-anchor="middle" font-size="16" font-weight="900" fill="#422006">+1</text>
+            <path d="M18 54l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" fill="#ffffff"/>
+          </svg>
+        </div>
+      `;
+    }
+
     return '';
   }
 

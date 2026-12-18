@@ -136,6 +136,13 @@ window.SABOTEUR_I18N = {
         <li><b>🔄 交換手牌</b>：同另一位玩家成手牌對調。</li>
         <li><b>🤏 偷金賊</b>：放到自己面前，完局時自動偷取全場最多金嘅對手 1 粒金塊！</li>
       </ul>
+      <h4>🎉 20 週年趣味事件牌（可選）</h4>
+      <ul>
+        <li><b>🌋 地震洗終點</b>：隨機洗亂所有未翻開終點牌嘅位置，所有舊地圖紀錄作廢！</li>
+        <li><b>🌀 全場順時針傳牌</b>：所有玩家將自己成手牌傳俾下一位！</li>
+        <li><b>⚡ 全場工具大修理</b>：一次過修好全場所有玩家損壞嘅工具！</li>
+        <li><b>💎 幸運金礦脈</b>：立即為自己掘到 +1 粒額外金塊！</li>
+      </ul>
     `,
     closeBtn: '關閉',
     youTag: '你',
@@ -156,7 +163,7 @@ window.SABOTEUR_I18N = {
     onlineCopyCode: '複製房間碼',
     onlineCopyLink: '複製邀請連結',
     onlineCopied: '已複製！',
-    onlinePlayersInRoom: '房間玩家（{count} / 7）',
+    onlinePlayersInRoom: '房間玩家（{count} / 10）',
     onlineHostBadge: '房主',
     onlineAddAI: '＋ 加 AI 補位',
     onlineRemoveAI: '移除',
@@ -168,7 +175,7 @@ window.SABOTEUR_I18N = {
     onlineWaitHostNextRound: '等待房主開始下一局…',
     onlineErrNoPeerJS: '無法載入連線模組（請確認網絡連線正常）。',
     onlineErrRoomNotFound: '搵唔到房間碼「{code}」，請確認房主已經開房。',
-    onlineErrRoomFull: '呢個房間已經滿咗（最多 7 人）。',
+    onlineErrRoomFull: '呢個房間已經滿咗（最多 10 人）。',
     onlineErrStarted: '呢個房間嘅遊戲已經開始咗。',
     onlineErrHostLeft: '房主已斷線或離開房間，對戰結束。',
     onlineTip: '💡 提示：支援開兩個分頁測試連線，或將專案上傳至 GitHub Pages / Netlify 俾朋友一齊上同一網址開打！',
@@ -224,6 +231,18 @@ window.SABOTEUR_I18N = {
     roundEndBlueWin: '🔵 藍隊礦工勝利！成功掘到真金塊！',
     roundEndGreenWin: '🟢 綠隊礦工勝利！成功掘到真金塊！',
     s2RoleHint: 'Saboteur 2：藍/綠礦工、老闆、奸商、地質學家、壞矮人＋門/梯/橋/水晶與 6 種新功能牌！',
+    anniversaryToggleOn: '🎉 20 週年趣味事件牌：已開啟',
+    anniversaryToggleOff: '🎉 20 週年趣味事件牌：已關閉',
+    activateCardBtn: '✨ 立即發動！',
+    cardQuakeGoals: '地震洗終點',
+    cardPassHands: '全場傳手牌',
+    cardMassRepair: '全場大修理',
+    cardGoldRain: '幸運金礦脈',
+    hintInstantEvent: '點擊下方「✨ 立即發動！」掣（或點擊左方你自己）即可發動事件！',
+    logQuakeGoals: '🌋 {player} 發動【地震洗終點】！未翻開嘅終點全部大洗牌！',
+    logPassHands: '🌀 {player} 發動【全場順時針傳牌】！全部人手牌向右傳！',
+    logMassRepair: '⚡ {player} 發動【全場大修理】！所有人損壞嘅工具瞬間修好！',
+    logGoldRain: '💎 {player} 發動【幸運金礦脈】，即時獲得 +1 金塊！',
   },
   en: {
     appTitle: 'SABOTEUR',
@@ -362,6 +381,13 @@ window.SABOTEUR_I18N = {
         <li><b>🔄 Swap Hands</b>: Trade your entire hand with another player.</li>
         <li><b>🤏 Thief</b>: Place in front of yourself to steal 1 Gold from the richest opponent at round end!</li>
       </ul>
+      <h4>🎉 20th Anniversary Fun Event Cards (Optional)</h4>
+      <ul>
+        <li><b>🌋 Earthquake Shuffle</b>: Randomly shuffles all unrevealed Goal cards (clears old Map peeks)!</li>
+        <li><b>🌀 Pass Hands Clockwise</b>: Every player passes their entire hand to the next player!</li>
+        <li><b>⚡ Mass Repair</b>: Instantly repairs ALL broken tools for every player!</li>
+        <li><b>💎 Lucky Gold Vein</b>: Immediately earn +1 bonus Gold Nugget right now!</li>
+      </ul>
     `,
     closeBtn: 'Close',
     youTag: 'You',
@@ -382,7 +408,7 @@ window.SABOTEUR_I18N = {
     onlineCopyCode: 'Copy Code',
     onlineCopyLink: 'Copy Invite Link',
     onlineCopied: 'Copied!',
-    onlinePlayersInRoom: 'Players in Room ({count} / 7)',
+    onlinePlayersInRoom: 'Players in Room ({count} / 10)',
     onlineHostBadge: 'Host',
     onlineAddAI: '+ Add AI Bot',
     onlineRemoveAI: 'Remove',
@@ -394,7 +420,7 @@ window.SABOTEUR_I18N = {
     onlineWaitHostNextRound: 'Waiting for Host to start the next round…',
     onlineErrNoPeerJS: 'Could not load networking module (please check internet connection).',
     onlineErrRoomNotFound: 'Room "{code}" not found. Please verify the Host created it.',
-    onlineErrRoomFull: 'This room is already full (max 7 players).',
+    onlineErrRoomFull: 'This room is already full (max 10 players).',
     onlineErrStarted: 'The match in this room has already started.',
     onlineErrHostLeft: 'The Host disconnected. Match ended.',
     onlineTip: '💡 Tip: Test with two browser tabs right now, or host on GitHub Pages / Netlify so friends can join on the same website!',
@@ -450,6 +476,18 @@ window.SABOTEUR_I18N = {
     roundEndBlueWin: '🔵 Blue Miners Win! The Gold is Found!',
     roundEndGreenWin: '🟢 Green Miners Win! The Gold is Found!',
     s2RoleHint: 'Saboteur 2: Blue/Green Miners, Boss, Profiteer, Geologist, Saboteurs + Doors, Ladders, Bridges, Crystals & 6 New Actions!',
+    anniversaryToggleOn: '🎉 20th Anniversary Events: ON',
+    anniversaryToggleOff: '🎉 20th Anniversary Events: OFF',
+    activateCardBtn: '✨ Activate Now!',
+    cardQuakeGoals: 'Quake Goals',
+    cardPassHands: 'Pass Hands',
+    cardMassRepair: 'Mass Repair',
+    cardGoldRain: 'Lucky Gold +1',
+    hintInstantEvent: 'Click "✨ Activate Now!" below (or click yourself on the left) to trigger this event!',
+    logQuakeGoals: '🌋 {player} triggered EARTHQUAKE! All hidden Goals shuffled!',
+    logPassHands: '🌀 {player} triggered PASS HANDS! Everyone passed their hand clockwise!',
+    logMassRepair: '⚡ {player} triggered MASS REPAIR! Every broken tool is fixed!',
+    logGoldRain: '💎 {player} struck a LUCKY GOLD VEIN and gained +1 Gold!',
   },
 };
 

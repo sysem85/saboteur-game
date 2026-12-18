@@ -22,6 +22,7 @@
     screen: 'lobby', // 'lobby' | 'game'
     lobbyTab: initialRoomParam ? 'online' : 'local', // 'local' | 'online'
     expansion: 's2', // 'classic' | 's2'
+    anniversary: true, // 20th Anniversary Fun Event Cards
     preset: 'solo', // 'solo' | 'passplay' | 'mixed'
     saboteurMode: 'balanced', // 'balanced' | 'chaos' | 'classic'
     playerCount: 5,
@@ -33,6 +34,9 @@
       { name: '大舊衰', isAI: true },
       { name: '鬍鬚張', isAI: true },
       { name: '小強', isAI: true },
+      { name: '阿寶', isAI: true },
+      { name: '肥仔聰', isAI: true },
+      { name: '石頭哥', isAI: true },
     ],
     // Online state
     onlineMode: false, // true when playing an online match
@@ -231,6 +235,26 @@
     } else if (latest.key === 'logThiefPlay') {
       FX.sfxClick();
       FX.showToast(`🤏 ${formatLog(latest)}`, 'gold');
+    } else if (latest.key === 'logQuakeGoals') {
+      FX.triggerEffect('rockfall');
+      FX.showToast(formatLog(latest), 'danger');
+    } else if (latest.key === 'logPassHands') {
+      FX.triggerEffect('map');
+      FX.showToast(formatLog(latest), 'gold');
+    } else if (latest.key === 'logMassRepair') {
+      FX.triggerEffect('repair');
+      FX.showToast(formatLog(latest), 'good');
+    } else if (latest.key === 'logGoldRain') {
+      FX.sfxGoldWin();
+      FX.spawnBurst(window.innerWidth / 2, window.innerHeight * 0.45, {
+        count: 34,
+        shape: 'coin',
+        speed: 7,
+        sizeMin: 6,
+        sizeMax: 10,
+        life: 60,
+      });
+      FX.showToast(formatLog(latest), 'gold');
     }
   }
 
@@ -344,6 +368,14 @@
         res = E.playSwapHandCard(game, senderId, payload.cardIndex, payload.targetId);
       } else if (payload.action === 'thief') {
         res = E.playThiefCard(game, senderId, payload.cardIndex);
+      } else if (payload.action === 'quake_goals') {
+        res = E.playQuakeGoalsCard(game, senderId, payload.cardIndex);
+      } else if (payload.action === 'pass_hands') {
+        res = E.playPassHandsCard(game, senderId, payload.cardIndex);
+      } else if (payload.action === 'mass_repair') {
+        res = E.playMassRepairCard(game, senderId, payload.cardIndex);
+      } else if (payload.action === 'gold_rain') {
+        res = E.playGoldRainCard(game, senderId, payload.cardIndex);
       } else if (payload.action === 'discard') {
         res = E.discardCard(game, senderId, payload.cardIndex);
       }
@@ -403,10 +435,10 @@
     if (preset === 'solo') {
       appState.playerCount = 5;
       appState.lobbyPlayers[0] = { name: appState.lang === 'zh' ? '你' : 'You', isAI: false };
-      for (let i = 1; i < 7; i++) appState.lobbyPlayers[i].isAI = true;
+      for (let i = 1; i < 10; i++) appState.lobbyPlayers[i].isAI = true;
     } else if (preset === 'passplay') {
       appState.playerCount = 4;
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 10; i++) {
         appState.lobbyPlayers[i] = {
           name: appState.lang === 'zh' ? `玩家 ${i + 1}` : `Player ${i + 1}`,
           isAI: false,
@@ -416,7 +448,7 @@
       appState.playerCount = 5;
       appState.lobbyPlayers[0] = { name: appState.lang === 'zh' ? '玩家 1' : 'Player 1', isAI: false };
       appState.lobbyPlayers[1] = { name: appState.lang === 'zh' ? '玩家 2' : 'Player 2', isAI: false };
-      for (let i = 2; i < 7; i++) appState.lobbyPlayers[i].isAI = true;
+      for (let i = 2; i < 10; i++) appState.lobbyPlayers[i].isAI = true;
     }
     render();
   }
@@ -449,6 +481,7 @@
     const configs = appState.lobbyPlayers.slice(0, appState.playerCount);
     appState.game = E.createGame(configs, {
       expansion: appState.expansion,
+      anniversary: appState.anniversary,
       saboteurMode: appState.saboteurMode,
     });
     appState.screen = 'game';
@@ -471,6 +504,7 @@
     appState.myOnlinePlayerId = 0;
     appState.game = E.createGame(appState.onlineRoomPlayers, {
       expansion: appState.expansion,
+      anniversary: appState.anniversary,
       saboteurMode: appState.saboteurMode,
     });
     appState.screen = 'game';
@@ -558,6 +592,14 @@
       E.playSwapHandCard(game, current.id, move.cardIndex, move.targetId);
     } else if (move.action === 'thief') {
       E.playThiefCard(game, current.id, move.cardIndex);
+    } else if (move.action === 'quake_goals') {
+      E.playQuakeGoalsCard(game, current.id, move.cardIndex);
+    } else if (move.action === 'pass_hands') {
+      E.playPassHandsCard(game, current.id, move.cardIndex);
+    } else if (move.action === 'mass_repair') {
+      E.playMassRepairCard(game, current.id, move.cardIndex);
+    } else if (move.action === 'gold_rain') {
+      E.playGoldRainCard(game, current.id, move.cardIndex);
     } else {
       E.discardCard(game, current.id, move.cardIndex);
     }
@@ -636,6 +678,14 @@
       res = E.playSwapHandCard(game, actorId, payload.cardIndex, payload.targetId);
     } else if (payload.action === 'thief') {
       res = E.playThiefCard(game, actorId, payload.cardIndex);
+    } else if (payload.action === 'quake_goals') {
+      res = E.playQuakeGoalsCard(game, actorId, payload.cardIndex);
+    } else if (payload.action === 'pass_hands') {
+      res = E.playPassHandsCard(game, actorId, payload.cardIndex);
+    } else if (payload.action === 'mass_repair') {
+      res = E.playMassRepairCard(game, actorId, payload.cardIndex);
+    } else if (payload.action === 'gold_rain') {
+      res = E.playGoldRainCard(game, actorId, payload.cardIndex);
     } else if (payload.action === 'discard') {
       res = E.discardCard(game, actorId, payload.cardIndex);
     }
@@ -677,6 +727,10 @@
     if (card.subtype === 'swap_hat') return tr('cardSwapHat');
     if (card.subtype === 'swap_hand') return tr('cardSwapHand');
     if (card.subtype === 'thief') return tr('cardThief');
+    if (card.subtype === 'quake_goals') return tr('cardQuakeGoals');
+    if (card.subtype === 'pass_hands') return tr('cardPassHands');
+    if (card.subtype === 'mass_repair') return tr('cardMassRepair');
+    if (card.subtype === 'gold_rain') return tr('cardGoldRain');
     return '';
   }
 
@@ -717,6 +771,9 @@
     if (selectedCard.subtype === 'swap_hat') return { text: tr('hintSelectSwapHat'), warn: false };
     if (selectedCard.subtype === 'swap_hand') return { text: tr('hintSelectSwapHand'), warn: false };
     if (selectedCard.subtype === 'thief') return { text: tr('hintPlayThief'), warn: false };
+    if (['quake_goals', 'pass_hands', 'mass_repair', 'gold_rain'].includes(selectedCard.subtype)) {
+      return { text: tr('hintInstantEvent'), warn: false };
+    }
     return { text: tr('hintSelectCard'), warn: false };
   }
 
@@ -766,11 +823,14 @@
         <button class="mode-tab ${appState.expansion === 'classic' ? 'active' : ''}" data-expansion="classic">${tr('expClassic')}</button>
         <button class="mode-tab ${appState.expansion === 's2' ? 'active' : ''}" data-expansion="s2">${tr('expS2')}</button>
       </div>
-      <div class="preset-row" style="margin-bottom:12px;">
+      <div class="preset-row" style="margin-bottom:10px;">
         <button class="btn preset-btn ${appState.saboteurMode === 'balanced' ? 'active' : ''}" data-sab-mode="balanced">⚖️ ${tr('sabModeBalanced')}</button>
         <button class="btn preset-btn ${appState.saboteurMode === 'chaos' ? 'active' : ''}" data-sab-mode="chaos">${tr('sabModeChaos')}</button>
         <button class="btn preset-btn ${appState.saboteurMode === 'classic' ? 'active' : ''}" data-sab-mode="classic">🃏 ${tr('sabModeClassic')}</button>
       </div>
+      <button class="btn preset-btn ${appState.anniversary ? 'active' : ''}" data-action="toggle-anniversary" style="width:100%; margin-bottom:12px;">
+        ${appState.anniversary ? tr('anniversaryToggleOn') : tr('anniversaryToggleOff')}
+      </button>
     `;
   }
 
@@ -801,7 +861,7 @@
       `);
     }
 
-    const countPills = [3, 4, 5, 6, 7]
+    const countPills = [3, 4, 5, 6, 7, 8, 9, 10]
       .map(
         (n) => `
         <button class="count-pill ${appState.playerCount === n ? 'active' : ''}" data-set-count="${n}">
@@ -905,7 +965,7 @@
           <div class="room-roster-header">
             <span>${tr('onlinePlayersInRoom', { count })}</span>
             ${
-              isHost && count < 7
+              isHost && count < 10
                 ? `<button class="btn btn-sm" data-action="add-room-ai">${tr('onlineAddAI')}</button>`
                 : ''
             }
@@ -1094,7 +1154,11 @@
           } else if (st === 'swap_hand' && p.id !== current.id) {
             targetClass = 'targetable-break';
             targetAttr = `data-target-player="${p.id}"`;
-          } else if (st === 'thief' && p.id === current.id && !p.hasThief) {
+          } else if (
+            ['thief', 'quake_goals', 'pass_hands', 'mass_repair', 'gold_rain'].includes(st) &&
+            p.id === current.id &&
+            (st !== 'thief' || !p.hasThief)
+          ) {
             targetClass = 'targetable-repair';
             targetAttr = `data-target-player="${p.id}"`;
           }
@@ -1252,6 +1316,14 @@
       : '';
 
     const canRotate = canInteractHand && selectedCard && selectedCard.type === 'path';
+    const canActivateInstant =
+      canInteractHand &&
+      selectedCard &&
+      selectedCard.type === 'action' &&
+      (
+        ['quake_goals', 'pass_hands', 'mass_repair', 'gold_rain'].includes(selectedCard.subtype) ||
+        (selectedCard.subtype === 'thief' && !current.hasThief)
+      );
     const canDiscard = canInteractHand && selectedCard !== null;
 
     return `
@@ -1300,9 +1372,11 @@
           <div class="hand-toolbar">
             <span class="hand-title">${tr('handTitle')}</span>
             <div class="hand-actions">
-              <button class="btn btn-sm" data-action="rotate-card" ${canRotate ? '' : 'disabled'}>
-                🔄 ${tr('rotateBtn')}
-              </button>
+              ${
+                canActivateInstant
+                  ? `<button class="btn btn-sm btn-primary" data-action="activate-instant-card">${tr('activateCardBtn')}</button>`
+                  : `<button class="btn btn-sm" data-action="rotate-card" ${canRotate ? '' : 'disabled'}>🔄 ${tr('rotateBtn')}</button>`
+              }
               <button class="btn btn-sm btn-danger" data-action="discard-card" ${canDiscard ? '' : 'disabled'}>
                 🗑 ${tr('discardBtn')}
               </button>
@@ -1847,8 +1921,20 @@
       render();
       return;
     }
+    if (action === 'toggle-anniversary') {
+      appState.anniversary = !appState.anniversary;
+      render();
+      return;
+    }
+    if (action === 'activate-instant-card') {
+      const card = getSelectedCard();
+      if (card && card.type === 'action' && appState.selectedCardIndex !== null) {
+        dispatchHumanAction({ action: card.subtype, cardIndex: appState.selectedCardIndex });
+      }
+      return;
+    }
     if (action === 'add-room-ai') {
-      const botNames = ['礦工阿明', '老陳', '阿美', '大舊衰', '鬍鬚張', '小強'];
+      const botNames = ['礦工阿明', '老陳', '阿美', '大舊衰', '鬍鬚張', '小強', '阿寶', '肥仔聰', '石頭哥'];
       const used = new Set(appState.onlineRoomPlayers.map((p) => p.name));
       const pick = botNames.find((n) => !used.has(n)) || `AI ${appState.onlineRoomPlayers.length + 1}`;
       NET.addAIBot(pick);
@@ -2061,8 +2147,8 @@
         dispatchHumanAction({ action: 'swap_hat', cardIndex: appState.selectedCardIndex, targetId });
       } else if (card.subtype === 'swap_hand') {
         dispatchHumanAction({ action: 'swap_hand', cardIndex: appState.selectedCardIndex, targetId });
-      } else if (card.subtype === 'thief') {
-        dispatchHumanAction({ action: 'thief', cardIndex: appState.selectedCardIndex });
+      } else if (['thief', 'quake_goals', 'pass_hands', 'mass_repair', 'gold_rain'].includes(card.subtype)) {
+        dispatchHumanAction({ action: card.subtype, cardIndex: appState.selectedCardIndex });
       }
       return;
     }

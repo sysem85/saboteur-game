@@ -61,7 +61,7 @@
     return list;
   }
 
-  function createMainDeck(expansion = 'classic') {
+  function createMainDeck(expansion = 'classic', anniversary = true) {
     let cards = [];
     // 31 Classic connected path cards
     cards = cards.concat(makePathDef('p_cross', 'NESW', true, 5));
@@ -145,6 +145,14 @@
       addAction('thief', {}, 3);
     }
 
+    // ==================== 20TH ANNIVERSARY FUN EVENT CARDS ====================
+    if (anniversary) {
+      addAction('quake_goals', {}, 2);
+      addAction('pass_hands', {}, 2);
+      addAction('mass_repair', {}, 2);
+      addAction('gold_rain', {}, 2);
+    }
+
     return shuffle(cards);
   }
 
@@ -164,33 +172,41 @@
         5: { miners: 4, saboteurs: 2, exact: false },
         6: { miners: 5, saboteurs: 2, exact: false },
         7: { miners: 5, saboteurs: 3, exact: false },
+        8: { miners: 6, saboteurs: 3, exact: false },
+        9: { miners: 7, saboteurs: 3, exact: false },
+        10: { miners: 7, saboteurs: 4, exact: false },
       };
-      return configs[playerCount] || { miners: 4, saboteurs: 2, exact: false };
+      return configs[playerCount] || { miners: 6, saboteurs: 3, exact: false };
     }
 
     if (saboteurMode === 'chaos') {
-      const sabMap = { 3: 1, 4: 2, 5: 2, 6: 3, 7: 3 };
+      const sabMap = { 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 4, 10: 5 };
       const saboteurs = sabMap[playerCount] || Math.max(1, Math.floor(playerCount / 2));
       return { miners: playerCount - saboteurs, saboteurs, exact: true };
     }
 
-    const sabMap = { 3: 1, 4: 1, 5: 2, 6: 2, 7: 3 };
+    const sabMap = { 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 3, 9: 3, 10: 4 };
     const saboteurs = sabMap[playerCount] || 2;
     return { miners: playerCount - saboteurs, saboteurs, exact: true };
   }
 
   function buildS2RoleDistribution(playerCount, saboteurMode) {
-    // Full Saboteur 2 role set (always leave spare roles in unusedRoles for Swap Hats!)
+    // Full Saboteur 2 role set supporting up to 10 players + spare roles for Swap Hats
     const fullPool = [
       'blue_miner',
       'blue_miner',
       'blue_miner',
+      'blue_miner',
+      'green_miner',
       'green_miner',
       'green_miner',
       'green_miner',
       'boss',
       'profiteer',
       'geologist',
+      'geologist',
+      'saboteur',
+      'saboteur',
       'saboteur',
       'saboteur',
       'saboteur',
@@ -208,31 +224,28 @@
     const sabCount = cfg.saboteurs;
     const nonSabCount = playerCount - sabCount;
 
-    // Pick guaranteed saboteurs + diverse mix of Blue, Green, Boss, Profiteer, Geologist
-    const nonSabPool = shuffle([
-      'blue_miner',
-      'green_miner',
-      'geologist',
-      'boss',
-      'profiteer',
-      'blue_miner',
-      'green_miner',
-    ]);
-    // Ensure at least 1 blue & 1 green miner when nonSabCount >= 2
     let pickedNonSab = [];
     if (nonSabCount >= 2) {
       pickedNonSab = ['blue_miner', 'green_miner'];
-      const rem = shuffle(['geologist', 'boss', 'profiteer', 'blue_miner', 'green_miner']);
+      const rem = shuffle([
+        'geologist',
+        'boss',
+        'profiteer',
+        'blue_miner',
+        'green_miner',
+        'geologist',
+        'blue_miner',
+        'green_miner',
+      ]);
       pickedNonSab = pickedNonSab.concat(rem.slice(0, nonSabCount - 2));
     } else {
-      pickedNonSab = nonSabPool.slice(0, nonSabCount);
+      pickedNonSab = shuffle(['blue_miner', 'green_miner', 'geologist']).slice(0, nonSabCount);
     }
 
     const dealt = shuffle(
       Array(sabCount).fill('saboteur').concat(pickedNonSab)
     );
 
-    // Build unused pool from remaining roles in fullPool
     const unused = fullPool.slice();
     for (const r of dealt) {
       const idx = unused.indexOf(r);
@@ -242,7 +255,7 @@
   }
 
   function getStartingHandSize(playerCount, expansion) {
-    if (expansion === 's2') return 6;
+    if (expansion === 's2') return playerCount <= 7 ? 6 : 5;
     if (playerCount <= 5) return 6;
     if (playerCount <= 7) return 5;
     return 4;
@@ -268,6 +281,7 @@
       round: 0,
       maxRounds: 3,
       expansion: options.expansion || 'classic', // 'classic' | 's2'
+      anniversary: options.anniversary !== false,
       saboteurMode: options.saboteurMode || 'balanced',
       players,
       unusedRoles: [],
@@ -291,7 +305,7 @@
     state.round += 1;
     state.phase = 'playing';
     state.roundResult = null;
-    state.deck = createMainDeck(state.expansion);
+    state.deck = createMainDeck(state.expansion, state.anniversary);
     state.discardCount = 0;
     state.board = {};
     state.suspicion = {};
@@ -1043,6 +1057,104 @@
     return { ok: true };
   }
 
+  // ==================== 20TH ANNIVERSARY EVENT ACTIONS ====================
+  function playQuakeGoalsCard(state, playerId, cardIndex) {
+    const player = state.players[playerId];
+    const card = player.hand[cardIndex];
+    if (!card || card.type !== 'action' || card.subtype !== 'quake_goals') return { ok: false };
+
+    const hiddenGoals = GOAL_COORDS
+      .map((gc) => state.board[cellKey(gc.x, gc.y)])
+      .filter((g) => g && !g.revealed);
+    if (hiddenGoals.length < 2) return { ok: false };
+
+    player.hand.splice(cardIndex, 1);
+    const shuffledTypes = shuffle(hiddenGoals.map((g) => ({ goalType: g.goalType, open: g.open })));
+    hiddenGoals.forEach((g, idx) => {
+      g.goalType = shuffledTypes[idx].goalType;
+      g.open = shuffledTypes[idx].open;
+      const k = cellKey(g.x, g.y);
+      state.players.forEach((p) => {
+        delete p.knownGoals[k];
+      });
+    });
+
+    state.logs.unshift({
+      key: 'logQuakeGoals',
+      vars: { player: player.name },
+      tone: 'warn',
+    });
+
+    drawCardForPlayer(state, player);
+    advanceTurn(state);
+    return { ok: true };
+  }
+
+  function playPassHandsCard(state, playerId, cardIndex) {
+    const player = state.players[playerId];
+    const card = player.hand[cardIndex];
+    if (!card || card.type !== 'action' || card.subtype !== 'pass_hands') return { ok: false };
+
+    player.hand.splice(cardIndex, 1);
+    drawCardForPlayer(state, player);
+
+    // Rotate everyone's hands clockwise by 1 seat!
+    const n = state.players.length;
+    const oldHands = state.players.map((p) => p.hand);
+    for (let i = 0; i < n; i++) {
+      state.players[(i + 1) % n].hand = oldHands[i];
+    }
+
+    state.logs.unshift({
+      key: 'logPassHands',
+      vars: { player: player.name },
+      tone: 'warn',
+    });
+
+    advanceTurn(state);
+    return { ok: true };
+  }
+
+  function playMassRepairCard(state, playerId, cardIndex) {
+    const player = state.players[playerId];
+    const card = player.hand[cardIndex];
+    if (!card || card.type !== 'action' || card.subtype !== 'mass_repair') return { ok: false };
+
+    player.hand.splice(cardIndex, 1);
+    state.players.forEach((p) => {
+      p.broken = { lamp: false, pickaxe: false, cart: false };
+    });
+
+    state.logs.unshift({
+      key: 'logMassRepair',
+      vars: { player: player.name },
+      tone: 'good',
+    });
+
+    drawCardForPlayer(state, player);
+    advanceTurn(state);
+    return { ok: true };
+  }
+
+  function playGoldRainCard(state, playerId, cardIndex) {
+    const player = state.players[playerId];
+    const card = player.hand[cardIndex];
+    if (!card || card.type !== 'action' || card.subtype !== 'gold_rain') return { ok: false };
+
+    player.hand.splice(cardIndex, 1);
+    player.gold += 1;
+
+    state.logs.unshift({
+      key: 'logGoldRain',
+      vars: { player: player.name },
+      tone: 'gold',
+    });
+
+    drawCardForPlayer(state, player);
+    advanceTurn(state);
+    return { ok: true };
+  }
+
   function discardCard(state, playerId, cardIndex) {
     const player = state.players[playerId];
     if (!player.hand[cardIndex]) return { ok: false };
@@ -1085,6 +1197,10 @@
     playSwapHatCard,
     playSwapHandCard,
     playThiefCard,
+    playQuakeGoalsCard,
+    playPassHandsCard,
+    playMassRepairCard,
+    playGoldRainCard,
     discardCard,
   };
 })();

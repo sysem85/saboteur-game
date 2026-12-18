@@ -388,6 +388,7 @@ body {
 
 .count-pills {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 

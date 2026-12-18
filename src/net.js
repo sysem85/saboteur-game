@@ -262,7 +262,7 @@
         }
 
         // Lobby Join
-        if (this.roomPlayers.length >= 7) {
+        if (this.roomPlayers.length >= 10) {
           conn.send({ type: 'error', reason: 'onlineErrRoomFull' });
           return;
         }
@@ -328,7 +328,7 @@
     }
 
     addAIBot(botName) {
-      if (this.role !== 'host' || this.inMatch || this.roomPlayers.length >= 7) return;
+      if (this.role !== 'host' || this.inMatch || this.roomPlayers.length >= 10) return;
       this.roomPlayers.push({
         id: this.roomPlayers.length,
         peerId: null,

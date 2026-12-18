@@ -66,12 +66,36 @@
       }
     }
 
-    // 1b. Play Thief on self (free bonus gold at round end!)
+    // 1b. Play Lucky Gold Vein (+1 immediate gold!) or Thief on self
+    const goldRainIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'gold_rain');
+    if (goldRainIdx !== -1) {
+      return { action: 'gold_rain', cardIndex: goldRainIdx };
+    }
+    if (E.isPlayerBroken(player)) {
+      const massRepIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'mass_repair');
+      if (massRepIdx !== -1) {
+        return { action: 'mass_repair', cardIndex: massRepIdx };
+      }
+    }
     if (!player.hasThief) {
       const thiefIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'thief');
       if (thiefIdx !== -1 && Math.random() < 0.75) {
         return { action: 'thief', cardIndex: thiefIdx };
       }
+    }
+    if (isSaboteur) {
+      const quakeIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'quake_goals');
+      const hiddenCount = E.GOAL_COORDS.filter((gc) => {
+        const c = state.board[E.cellKey(gc.x, gc.y)];
+        return c && !c.revealed;
+      }).length;
+      if (quakeIdx !== -1 && hiddenCount >= 2 && Math.random() < 0.5) {
+        return { action: 'quake_goals', cardIndex: quakeIdx };
+      }
+    }
+    const passIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'pass_hands');
+    if (passIdx !== -1 && Math.random() < 0.25) {
+      return { action: 'pass_hands', cardIndex: passIdx };
     }
 
     // 1c. Geologist strongly prefers placing Crystal path cards!
