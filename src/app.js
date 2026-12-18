@@ -4,6 +4,7 @@
   const AI = window.SaboteurAI;
   const SVG = window.SaboteurSVG;
   const NET = window.SaboteurNet;
+  const FX = window.SaboteurFX;
 
   const CELL_SIZE = 74;
 
@@ -47,6 +48,8 @@
     repairChoiceModal: null, // { cardIndex, targetId, tools }
     showRules: false,
     showLogModal: false,
+    lastPlacedKey: null,
+    lastLogLength: 0,
     aiTimer: null,
     // Board pan & zoom
     zoom: window.innerWidth <= 768 ? 0.56 : 0.92,
@@ -108,6 +111,67 @@
     return !current.isAI && appState.passCurtainForPlayerId === null;
   }
 
+  function getBoardCellScreenPos(x, y) {
+    const vp = document.getElementById('boardViewport');
+    if (!vp) return { sx: window.innerWidth / 2, sy: window.innerHeight * 0.45 };
+    const rect = vp.getBoundingClientRect();
+    const sx = rect.left + rect.width / 2 + appState.panX + (x + 0.5) * CELL_SIZE * appState.zoom;
+    const sy = rect.top + rect.height / 2 + appState.panY + (y + 0.5) * CELL_SIZE * appState.zoom;
+    return { sx, sy };
+  }
+
+  function triggerFXFromLatestLog(game) {
+    if (!game || !game.logs || game.logs.length === 0) return;
+    if (game.logs.length === appState.lastLogLength) return;
+    appState.lastLogLength = game.logs.length;
+
+    const latest = game.logs[0];
+    if (!latest) return;
+
+    // Check round victory celebration first
+    if (game.phase === 'round_end' && game.roundResult) {
+      if (game.roundResult.winnerRole === 'miner') {
+        FX.celebrateGoldRain();
+        FX.showToast('🏆 ' + tr('roundEndMinerWin'), 'gold');
+      } else {
+        FX.celebrateSaboteur();
+        FX.showToast('💣 ' + tr('roundEndSaboteurWin'), 'danger');
+      }
+      return;
+    }
+
+    const v = latest.vars || {};
+    if (latest.key === 'logPlayPath') {
+      appState.lastPlacedKey = E.cellKey(v.x, v.y);
+      const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
+      FX.triggerEffect('path', sx, sy);
+      FX.showToast(`⛏️ ${v.player}`, 'gold');
+    } else if (latest.key === 'logPlayDeadEnd') {
+      appState.lastPlacedKey = E.cellKey(v.x, v.y);
+      const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
+      FX.triggerEffect('deadend', sx, sy);
+      FX.showToast(`🚧 ${formatLog(latest)}`, 'danger');
+    } else if (latest.key === 'logRockfall') {
+      appState.lastPlacedKey = null;
+      const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
+      FX.triggerEffect('rockfall', sx, sy);
+      FX.showToast(`💥 ${formatLog(latest)}`, 'danger');
+    } else if (latest.key === 'logBreak') {
+      FX.triggerEffect('break');
+      FX.showToast(`⚡ ${formatLog(latest)}`, 'danger');
+    } else if (latest.key === 'logRepair') {
+      FX.triggerEffect('repair');
+      FX.showToast(`🔧 ${formatLog(latest)}`, 'good');
+    } else if (latest.key === 'logMap') {
+      FX.triggerEffect('map');
+      FX.showToast(`🗺️ ${formatLog(latest)}`, 'info');
+    } else if (latest.key === 'logRevealStone') {
+      const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
+      FX.triggerEffect('deadend', sx, sy);
+      FX.showToast(`🪨 ${formatLog(latest)}`, 'info');
+    }
+  }
+
   function resetBoardCamera() {
     const isMobile = window.innerWidth <= 768;
     appState.zoom = isMobile ? 0.56 : 0.92;
@@ -160,7 +224,10 @@
       appState.passCurtainForPlayerId = null;
       if (wasLobby) {
         appState.roleVisible = true;
+        appState.lastLogLength = sanitizedState.logs ? sanitizedState.logs.length : 0;
         resetBoardCamera();
+      } else {
+        triggerFXFromLatestLog(sanitizedState);
       }
       render();
     },
@@ -194,6 +261,7 @@
       }
 
       if (res.ok) {
+        triggerFXFromLatestLog(game);
         NET.broadcastGameState(game);
         enterCurrentTurn(false);
         render();
@@ -345,6 +413,7 @@
       NET.broadcastGameState(game);
     }
 
+    triggerFXFromLatestLog(game);
     enterCurrentTurn(false);
     render();
   }
@@ -381,6 +450,7 @@
         clearAITimer();
         appState.selectedCardIndex = null;
         appState.mapPeekModal = { goalType: res.goalType, posKey: res.posKey, viewerId: actorId };
+        triggerFXFromLatestLog(game);
         if (appState.onlineMode && appState.onlineRole === 'host') {
           NET.broadcastGameState(game);
         }
@@ -392,6 +462,7 @@
     }
 
     if (res.ok) {
+      triggerFXFromLatestLog(game);
       if (appState.onlineMode && appState.onlineRole === 'host') {
         NET.broadcastGameState(game);
       }
@@ -482,6 +553,7 @@
         </div>
         ${statusHtml}
         <div class="top-actions">
+          <button class="btn btn-sm" data-action="toggle-mute" title="Sound">${FX.muted ? '🔇' : '🔊'}</button>
           <button class="btn btn-sm" data-action="toggle-rules">📖 ${tr('rulesBtn')}</button>
           <button class="btn btn-sm" data-action="toggle-lang">🌐 ${tr('langBtn')}</button>
           ${
@@ -862,11 +934,12 @@
         peeked,
       });
 
-      const extraClass = isRockfallTarget
-        ? 'rockfall-target'
-        : isMapTarget
-        ? 'map-target'
-        : '';
+      const extraClass = [
+        isRockfallTarget ? 'rockfall-target' : isMapTarget ? 'map-target' : '',
+        appState.lastPlacedKey === key ? 'just-placed' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
 
       const clickAttr = isRockfallTarget
         ? `data-rockfall="${cell.x},${cell.y}"`
@@ -1401,6 +1474,11 @@
     }
 
     const action = el.getAttribute('data-action');
+    if (action === 'toggle-mute') {
+      FX.toggleMute();
+      render();
+      return;
+    }
     if (action === 'toggle-lang') {
       appState.lang = appState.lang === 'zh' ? 'en' : 'zh';
       render();
@@ -1500,6 +1578,7 @@
       return;
     }
     if (action === 'rotate-card') {
+      FX.sfxRotate();
       appState.rotated = !appState.rotated;
       render();
       return;
@@ -1596,6 +1675,7 @@
 
     const cardIdxStr = el.getAttribute('data-select-card');
     if (cardIdxStr !== null) {
+      FX.sfxClick();
       const idx = Number(cardIdxStr);
       appState.selectedCardIndex = appState.selectedCardIndex === idx ? null : idx;
       appState.rotated = false;
