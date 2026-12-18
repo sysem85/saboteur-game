@@ -657,6 +657,12 @@ body {
   color: #7dd3fc;
 }
 
+.tag-takeover {
+  background: rgba(249, 115, 22, 0.25);
+  border: 1px solid rgba(251, 146, 60, 0.6);
+  color: #fdba74;
+}
+
 .tag-you {
   background: rgba(245, 158, 11, 0.22);
   color: var(--amber-bright);

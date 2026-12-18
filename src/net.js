@@ -1,4 +1,4 @@
-// WebRTC P2P Online Multiplayer Module (PeerJS Host-Authoritative Sync)
+// WebRTC P2P Online Multiplayer Module (Host-Authoritative Sync + AI Takeover & Reconnect)
 (function () {
   const ROOM_PREFIX = 'saboteur-mine-room-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -11,7 +11,20 @@
     return code;
   }
 
-  // Build a sanitized game snapshot specifically for `viewerId` (anti-cheat: hides other hands, roles & unrevealed goals)
+  function getOrCreateClientToken() {
+    try {
+      let tok = sessionStorage.getItem('saboteur_client_token');
+      if (!tok) {
+        tok = 'tok_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+        sessionStorage.setItem('saboteur_client_token', tok);
+      }
+      return tok;
+    } catch (_) {
+      return 'tok_' + Math.random().toString(36).slice(2);
+    }
+  }
+
+  // Build a sanitized game snapshot specifically for `viewerId`
   function buildSanitizedState(game, viewerId) {
     const safePlayers = game.players.map((p) => {
       const isMe = p.id === viewerId;
@@ -19,6 +32,7 @@
         id: p.id,
         name: p.name,
         isAI: p.isAI,
+        disconnected: !!p.disconnected,
         gold: p.gold,
         role: isMe || game.phase !== 'playing' ? p.role : null,
         hand: isMe ? p.hand : [],
@@ -40,7 +54,6 @@
           connected: cell.connected,
           revealed: false,
           rotated: cell.rotated,
-          // Omit goalType so guests cannot inspect hidden gold!
         };
       } else {
         safeBoard[k] = { ...cell };
@@ -69,8 +82,10 @@
       this.roomCode = '';
       this.myPeerId = null;
       this.myPlayerId = 0;
-      this.roomPlayers = []; // [{ id, peerId, name, isAI, isHost }]
+      this.roomPlayers = []; // [{ id, peerId, name, isAI, isOriginalHuman, disconnected, reconnectToken, isHost }]
       this.conns = new Map(); // peerId -> DataConnection (host side)
+      this.lastSeen = new Map(); // peerId -> timestamp (host side heartbeat)
+      this.heartbeatTimer = null;
       this.hostConn = null; // DataConnection (guest side)
       this.inMatch = false;
       this.callbacks = {};
@@ -84,7 +99,39 @@
       if (this.callbacks[name]) this.callbacks[name](...args);
     }
 
+    stopHeartbeat() {
+      if (this.heartbeatTimer) {
+        clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = null;
+      }
+    }
+
+    startHostHeartbeat() {
+      this.stopHeartbeat();
+      this.heartbeatTimer = setInterval(() => {
+        if (this.role !== 'host') return;
+        const now = Date.now();
+        for (const [peerId, conn] of Array.from(this.conns.entries())) {
+          const last = this.lastSeen.get(peerId) || now;
+          if (now - last > 9500) {
+            // Timed out (e.g. phone locked or network dropped without clean WebRTC close)
+            try {
+              conn.close();
+            } catch (_) {}
+            this.handleGuestDisconnect(peerId);
+            continue;
+          }
+          if (conn.open) {
+            try {
+              conn.send({ type: 'ping' });
+            } catch (_) {}
+          }
+        }
+      }, 3500);
+    }
+
     disconnect() {
+      this.stopHeartbeat();
       this.inMatch = false;
       for (const conn of this.conns.values()) {
         try {
@@ -92,6 +139,7 @@
         } catch (_) {}
       }
       this.conns.clear();
+      this.lastSeen.clear();
       if (this.hostConn) {
         try {
           this.hostConn.close();
@@ -128,6 +176,9 @@
           peerId: 'HOST',
           name: (hostName || 'Host').trim() || 'Host',
           isAI: false,
+          isOriginalHuman: true,
+          disconnected: false,
+          reconnectToken: 'HOST',
           isHost: true,
         },
       ];
@@ -136,6 +187,7 @@
 
       this.peer.on('open', (id) => {
         this.myPeerId = id;
+        this.startHostHeartbeat();
         this.emit('roomReady', {
           role: 'host',
           roomCode: this.roomCode,
@@ -144,7 +196,11 @@
       });
 
       this.peer.on('connection', (conn) => {
-        conn.on('data', (msg) => this.handleHostMessage(conn, msg));
+        this.lastSeen.set(conn.peer, Date.now());
+        conn.on('data', (msg) => {
+          this.lastSeen.set(conn.peer, Date.now());
+          this.handleHostMessage(conn, msg);
+        });
         conn.on('close', () => this.handleGuestDisconnect(conn.peer));
         conn.on('error', () => this.handleGuestDisconnect(conn.peer));
       });
@@ -157,22 +213,65 @@
 
     handleHostMessage(conn, msg) {
       if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'pong') return;
 
       if (msg.type === 'join') {
+        const cleanName = (msg.name || '').trim().slice(0, 16);
+        const token = msg.reconnectToken || '';
+
+        // Mid-match Reconnect Check!
         if (this.inMatch) {
+          let seat = null;
+          if (token) {
+            seat = this.roomPlayers.find(
+              (p) => p.isOriginalHuman && p.disconnected && p.reconnectToken === token
+            );
+          }
+          if (!seat && cleanName) {
+            const lower = cleanName.toLowerCase();
+            seat = this.roomPlayers.find(
+              (p) => p.isOriginalHuman && p.disconnected && p.name.toLowerCase() === lower
+            );
+          }
+
+          if (seat) {
+            // Reclaim seat from AI!
+            this.conns.set(conn.peer, conn);
+            this.lastSeen.set(conn.peer, Date.now());
+            seat.peerId = conn.peer;
+            seat.isAI = false;
+            seat.disconnected = false;
+            if (token) seat.reconnectToken = token;
+
+            conn.send({
+              type: 'reconnected',
+              roomCode: this.roomCode,
+              myPlayerId: seat.id,
+              roomPlayers: this.roomPlayers,
+            });
+            this.emit('guestReconnectedInMatch', seat.id);
+            return;
+          }
+
           conn.send({ type: 'error', reason: 'onlineErrStarted' });
           return;
         }
+
+        // Lobby Join
         if (this.roomPlayers.length >= 7) {
           conn.send({ type: 'error', reason: 'onlineErrRoomFull' });
           return;
         }
         this.conns.set(conn.peer, conn);
+        this.lastSeen.set(conn.peer, Date.now());
         const newPlayer = {
           id: this.roomPlayers.length,
           peerId: conn.peer,
-          name: (msg.name || `Dwarf ${this.roomPlayers.length + 1}`).trim().slice(0, 16),
+          name: cleanName || `Dwarf ${this.roomPlayers.length + 1}`,
           isAI: false,
+          isOriginalHuman: true,
+          disconnected: false,
+          reconnectToken: token,
           isHost: false,
         };
         this.roomPlayers.push(newPlayer);
@@ -196,16 +295,22 @@
     }
 
     handleGuestDisconnect(peerId) {
+      if (!this.conns.has(peerId) && !this.roomPlayers.some((p) => p.peerId === peerId)) {
+        return;
+      }
       this.conns.delete(peerId);
+      this.lastSeen.delete(peerId);
+
       if (!this.inMatch) {
         this.roomPlayers = this.roomPlayers.filter((p) => p.peerId !== peerId);
         this.reindexRoomPlayers();
         this.broadcastLobby();
       } else {
-        // If a guest drops mid-game, convert them to AI so the match can smoothly continue!
+        // Mid-match: temporarily hand seat to AI, keep original human info so they can reconnect!
         const p = this.roomPlayers.find((x) => x.peerId === peerId);
-        if (p) {
+        if (p && !p.disconnected) {
           p.isAI = true;
+          p.disconnected = true;
           p.peerId = null;
           this.emit('guestDroppedInMatch', p.id);
         }
@@ -225,6 +330,9 @@
         peerId: null,
         name: botName,
         isAI: true,
+        isOriginalHuman: false,
+        disconnected: false,
+        reconnectToken: '',
         isHost: false,
       });
       this.reindexRoomPlayers();
@@ -293,6 +401,15 @@
         .replace(/[^A-Z0-9]/g, '');
       if (!code) return;
 
+      const cleanName = (guestName || 'Dwarf').trim() || 'Dwarf';
+      const clientToken = getOrCreateClientToken();
+
+      // Remember last joined room in this tab for 1-click reconnect after refresh
+      try {
+        sessionStorage.setItem('saboteur_last_room', code);
+        sessionStorage.setItem('saboteur_last_name', cleanName);
+      } catch (_) {}
+
       this.role = 'guest';
       this.roomCode = code;
       this.peer = new window.Peer();
@@ -307,12 +424,19 @@
         conn.on('open', () => {
           conn.send({
             type: 'join',
-            name: (guestName || 'Dwarf').trim() || 'Dwarf',
+            name: cleanName,
+            reconnectToken: clientToken,
           });
         });
 
         conn.on('data', (msg) => {
           if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'ping') {
+            try {
+              conn.send({ type: 'pong' });
+            } catch (_) {}
+            return;
+          }
           if (msg.type === 'error') {
             this.disconnect();
             this.emit('error', msg.reason || 'onlineErrRoomNotFound', { code });
@@ -329,6 +453,13 @@
             });
             return;
           }
+          if (msg.type === 'reconnected') {
+            joined = true;
+            this.inMatch = true;
+            this.myPlayerId = msg.myPlayerId;
+            this.roomPlayers = msg.roomPlayers;
+            return;
+          }
           if (msg.type === 'lobby_update') {
             this.myPlayerId = msg.myPlayerId;
             this.roomPlayers = msg.roomPlayers;
@@ -336,6 +467,7 @@
             return;
           }
           if (msg.type === 'state_sync') {
+            joined = true;
             this.inMatch = true;
             this.myPlayerId = msg.state.myPlayerId;
             this.emit('stateSync', msg.state);

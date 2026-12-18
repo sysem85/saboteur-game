@@ -9,13 +9,20 @@
   const CELL_SIZE = 74;
 
   const urlParams = new URLSearchParams(window.location.search);
-  const initialRoomParam = (urlParams.get('room') || '').trim().toUpperCase();
+  let savedRoom = '';
+  let savedName = '';
+  try {
+    savedRoom = sessionStorage.getItem('saboteur_last_room') || '';
+    savedName = sessionStorage.getItem('saboteur_last_name') || '';
+  } catch (_) {}
+  const initialRoomParam = (urlParams.get('room') || savedRoom).trim().toUpperCase();
 
   const appState = {
     lang: 'zh',
     screen: 'lobby', // 'lobby' | 'game'
     lobbyTab: initialRoomParam ? 'online' : 'local', // 'local' | 'online'
     preset: 'solo', // 'solo' | 'passplay' | 'mixed'
+    saboteurMode: 'balanced', // 'balanced' | 'chaos' | 'classic'
     playerCount: 5,
     lobbyPlayers: [
       { name: '你', isAI: false },
@@ -30,7 +37,7 @@
     onlineMode: false, // true when playing an online match
     onlineRole: null, // 'host' | 'guest' | null
     onlineStatus: 'idle', // 'idle' | 'connecting' | 'room'
-    onlineName: '矮人玩家',
+    onlineName: savedName || '矮人玩家',
     onlineJoinCode: initialRoomParam,
     onlineRoomCode: '',
     onlineRoomPlayers: [],
@@ -169,6 +176,11 @@
       const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
       FX.triggerEffect('deadend', sx, sy);
       FX.showToast(`🪨 ${formatLog(latest)}`, 'info');
+    } else if (latest.key === 'logPlayerDisconnectedAI') {
+      FX.showToast(`🤖 ${formatLog(latest)}`, 'danger');
+    } else if (latest.key === 'logPlayerReconnected') {
+      FX.sfxRepair();
+      FX.showToast(`🟢 ${formatLog(latest)}`, 'good');
     }
   }
 
@@ -269,13 +281,41 @@
     },
     guestDroppedInMatch: (playerId) => {
       if (appState.onlineRole !== 'host' || !appState.game) return;
-      const p = appState.game.players[playerId];
-      if (p) {
+      const game = appState.game;
+      const p = game.players[playerId];
+      if (p && !p.disconnected) {
         p.isAI = true;
-        NET.broadcastGameState(appState.game);
-        if (appState.game.currentPlayerIndex === playerId) {
+        p.disconnected = true;
+        game.logs.unshift({
+          key: 'logPlayerDisconnectedAI',
+          vars: { player: p.name },
+          tone: 'warn',
+        });
+        triggerFXFromLatestLog(game);
+        NET.broadcastGameState(game);
+        if (game.currentPlayerIndex === playerId) {
           enterCurrentTurn(false);
         }
+        render();
+      }
+    },
+    guestReconnectedInMatch: (playerId) => {
+      if (appState.onlineRole !== 'host' || !appState.game) return;
+      const game = appState.game;
+      const p = game.players[playerId];
+      if (p) {
+        p.isAI = false;
+        p.disconnected = false;
+        if (game.currentPlayerIndex === playerId) {
+          clearAITimer();
+        }
+        game.logs.unshift({
+          key: 'logPlayerReconnected',
+          vars: { player: p.name },
+          tone: 'good',
+        });
+        triggerFXFromLatestLog(game);
+        NET.broadcastGameState(game);
         render();
       }
     },
@@ -313,7 +353,7 @@
     appState.onlineStatus = 'idle';
 
     const configs = appState.lobbyPlayers.slice(0, appState.playerCount);
-    appState.game = E.createGame(configs);
+    appState.game = E.createGame(configs, { saboteurMode: appState.saboteurMode });
     appState.screen = 'game';
     appState.selectedCardIndex = null;
     appState.rotated = false;
@@ -332,7 +372,7 @@
     clearAITimer();
     appState.onlineMode = true;
     appState.myOnlinePlayerId = 0;
-    appState.game = E.createGame(appState.onlineRoomPlayers);
+    appState.game = E.createGame(appState.onlineRoomPlayers, { saboteurMode: appState.saboteurMode });
     appState.screen = 'game';
     appState.selectedCardIndex = null;
     appState.rotated = false;
@@ -566,8 +606,18 @@
     `;
   }
 
+  function renderSaboteurModeSelector() {
+    return `
+      <div class="preset-row" style="margin-bottom:12px;">
+        <button class="btn preset-btn ${appState.saboteurMode === 'balanced' ? 'active' : ''}" data-sab-mode="balanced">⚖️ ${tr('sabModeBalanced')}</button>
+        <button class="btn preset-btn ${appState.saboteurMode === 'chaos' ? 'active' : ''}" data-sab-mode="chaos">${tr('sabModeChaos')}</button>
+        <button class="btn preset-btn ${appState.saboteurMode === 'classic' ? 'active' : ''}" data-sab-mode="classic">🃏 ${tr('sabModeClassic')}</button>
+      </div>
+    `;
+  }
+
   function renderLocalLobbyTab() {
-    const cfg = E.getRoleConfig(appState.playerCount);
+    const cfg = E.getRoleConfig(appState.playerCount, appState.saboteurMode);
     const totalRoles = cfg.miners + cfg.saboteurs;
     const rows = [];
     for (let i = 0; i < appState.playerCount; i++) {
@@ -617,8 +667,10 @@
 
       <div class="player-setup-list">${rows.join('')}</div>
 
+      ${renderSaboteurModeSelector()}
+
       <div class="role-hint">
-        ${tr('roleDistributionHint', {
+        ${tr(cfg.exact ? 'roleDistributionExact' : 'roleDistributionHint', {
           miners: cfg.miners,
           saboteurs: cfg.saboteurs,
           total: totalRoles,
@@ -648,7 +700,7 @@
     if (appState.onlineStatus === 'room') {
       const isHost = appState.onlineRole === 'host';
       const count = appState.onlineRoomPlayers.length;
-      const cfg = E.getRoleConfig(Math.max(3, count));
+      const cfg = E.getRoleConfig(Math.max(3, count), appState.saboteurMode);
       const rows = appState.onlineRoomPlayers
         .map(
           (p, idx) => `
@@ -699,9 +751,11 @@
 
           <div class="player-setup-list">${rows}</div>
 
+          ${isHost ? renderSaboteurModeSelector() : ''}
+
           ${
             count >= 3
-              ? `<div class="role-hint">${tr('roleDistributionHint', {
+              ? `<div class="role-hint">${tr(cfg.exact ? 'roleDistributionExact' : 'roleDistributionHint', {
                   miners: cfg.miners,
                   saboteurs: cfg.saboteurs,
                   total: cfg.miners + cfg.saboteurs,
@@ -756,6 +810,9 @@
           <button class="btn btn-primary" data-action="join-online-room" style="min-width:120px;">
             🚀 ${tr('onlineJoinRoom')}
           </button>
+        </div>
+        <div style="font-size:0.78rem; color:var(--text-muted); text-align:center;">
+          ${tr('onlineReconnectHint')}
         </div>
 
         <div class="online-tip">${tr('onlineTip')}</div>
@@ -881,7 +938,9 @@
               <div class="player-name-wrap">
                 <span class="player-name-text">${escHtml(p.name)}</span>
                 ${
-                  p.isAI
+                  p.disconnected
+                    ? `<span class="tag tag-takeover">🤖 ${tr('aiTakeoverTag')}</span>`
+                    : p.isAI
                     ? `<span class="tag tag-ai">${tr('aiTag')}</span>`
                     : viewingHuman && p.id === viewingHuman.id
                     ? `<span class="tag tag-you">${tr('youTag')}</span>`
@@ -1461,7 +1520,7 @@
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest(
-      '[data-action], [data-lobby-tab], [data-preset], [data-set-count], [data-toggle-ai], [data-remove-room-ai], [data-select-card], [data-place-spot], [data-target-player], [data-rockfall], [data-map-goal], [data-confirm-repair]'
+      '[data-action], [data-lobby-tab], [data-preset], [data-sab-mode], [data-set-count], [data-toggle-ai], [data-remove-room-ai], [data-select-card], [data-place-spot], [data-target-player], [data-rockfall], [data-map-goal], [data-confirm-repair]'
     );
     if (!el) return;
 
@@ -1646,6 +1705,12 @@
     const preset = el.getAttribute('data-preset');
     if (preset) {
       applyPreset(preset);
+      return;
+    }
+    const sabMode = el.getAttribute('data-sab-mode');
+    if (sabMode) {
+      appState.saboteurMode = sabMode;
+      render();
       return;
     }
     const countStr = el.getAttribute('data-set-count');

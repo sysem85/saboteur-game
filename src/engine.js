@@ -125,15 +125,28 @@
     return shuffle(deck);
   }
 
-  function getRoleConfig(playerCount) {
-    const configs = {
-      3: { miners: 3, saboteurs: 1 },
-      4: { miners: 4, saboteurs: 1 },
-      5: { miners: 4, saboteurs: 2 },
-      6: { miners: 5, saboteurs: 2 },
-      7: { miners: 5, saboteurs: 3 },
-    };
-    return configs[playerCount] || { miners: 4, saboteurs: 2 };
+  function getRoleConfig(playerCount, saboteurMode = 'balanced') {
+    if (saboteurMode === 'classic') {
+      const configs = {
+        3: { miners: 3, saboteurs: 1, exact: false },
+        4: { miners: 4, saboteurs: 1, exact: false },
+        5: { miners: 4, saboteurs: 2, exact: false },
+        6: { miners: 5, saboteurs: 2, exact: false },
+        7: { miners: 5, saboteurs: 3, exact: false },
+      };
+      return configs[playerCount] || { miners: 4, saboteurs: 2, exact: false };
+    }
+
+    if (saboteurMode === 'chaos') {
+      const sabMap = { 3: 1, 4: 2, 5: 2, 6: 3, 7: 3 };
+      const saboteurs = sabMap[playerCount] || Math.max(1, Math.floor(playerCount / 2));
+      return { miners: playerCount - saboteurs, saboteurs, exact: true };
+    }
+
+    // Default 'balanced': guaranteed saboteurs, no 0-saboteur rounds
+    const sabMap = { 3: 1, 4: 1, 5: 2, 6: 2, 7: 3 };
+    const saboteurs = sabMap[playerCount] || 2;
+    return { miners: playerCount - saboteurs, saboteurs, exact: true };
   }
 
   function getStartingHandSize(playerCount) {
@@ -142,7 +155,7 @@
     return 4;
   }
 
-  function createGame(playerConfigs) {
+  function createGame(playerConfigs, options = {}) {
     const players = playerConfigs.map((cfg, idx) => ({
       id: idx,
       name: cfg.name.trim() || `Dwarf ${idx + 1}`,
@@ -157,6 +170,7 @@
     const state = {
       round: 0,
       maxRounds: 3,
+      saboteurMode: options.saboteurMode || 'balanced',
       players,
       goldDeck: createGoldDeck(),
       deck: [],
@@ -184,7 +198,7 @@
     state.suspicion = {};
 
     // Deal secret roles
-    const cfg = getRoleConfig(state.players.length);
+    const cfg = getRoleConfig(state.players.length, state.saboteurMode);
     const rolePool = [];
     for (let i = 0; i < cfg.miners; i++) rolePool.push('miner');
     for (let i = 0; i < cfg.saboteurs; i++) rolePool.push('saboteur');
