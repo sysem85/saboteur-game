@@ -64,6 +64,7 @@
     showLogModal: false,
     lastPlacedKey: null,
     lastLogLength: 0,
+    isAnimatingCard: false,
     aiTimer: null,
     // Board pan & zoom
     zoom: window.innerWidth <= 768 ? 0.56 : 0.92,
@@ -156,6 +157,52 @@
     return { sx, sy };
   }
 
+  function flySelectedCardAndDispatch(payload, targetElOrCoords, isDiscard = false) {
+    if (appState.isAnimatingCard) return;
+    const selCardEl = document.querySelector('.hand-card.selected');
+    const fromRect = selCardEl ? selCardEl.getBoundingClientRect() : null;
+    const html = selCardEl ? selCardEl.innerHTML : '';
+
+    let toX = window.innerWidth / 2;
+    let toY = window.innerHeight * 0.42;
+
+    if (targetElOrCoords && targetElOrCoords.getBoundingClientRect) {
+      const r = targetElOrCoords.getBoundingClientRect();
+      toX = r.left + r.width / 2;
+      toY = r.top + r.height / 2;
+    } else if (targetElOrCoords && targetElOrCoords.x !== undefined) {
+      toX = targetElOrCoords.x;
+      toY = targetElOrCoords.y;
+    } else if (isDiscard) {
+      toX = window.innerWidth - 50;
+      toY = window.innerHeight - 40;
+    }
+
+    if (!fromRect) {
+      dispatchHumanAction(payload);
+      return;
+    }
+
+    appState.isAnimatingCard = true;
+    selCardEl.style.opacity = '0';
+    FX.flyCard(fromRect, toX, toY, html, {
+      isDiscard,
+      duration: isDiscard ? 260 : 290,
+      onLand: () => {
+        appState.isAnimatingCard = false;
+        dispatchHumanAction(payload);
+      },
+    });
+  }
+
+  function flyCardFromPlayerTile(playerId, toX, toY) {
+    const tile = document.querySelector(`.player-tile[data-player-id="${playerId}"]`);
+    if (!tile) return;
+    const r = tile.getBoundingClientRect();
+    const miniRect = { left: r.left + r.width / 2 - 26, top: r.top + r.height / 2 - 34, width: 52, height: 68 };
+    FX.flyCard(miniRect, toX, toY, '', { isDiscard: true, duration: 280 });
+  }
+
   function triggerFXFromLatestLog(game) {
     if (!game || !game.logs || game.logs.length === 0) return;
     if (game.logs.length === appState.lastLogLength) return;
@@ -184,19 +231,25 @@
     }
 
     const v = latest.vars || {};
+    const actor = game.players.find((p) => p.name === v.player);
+    const isRemoteOrAI = actor && (actor.isAI || (appState.onlineMode && actor.id !== appState.myOnlinePlayerId));
+
     if (latest.key === 'logPlayPath') {
       appState.lastPlacedKey = E.cellKey(v.x, v.y);
       const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
+      if (isRemoteOrAI) flyCardFromPlayerTile(actor.id, sx, sy);
       FX.triggerEffect('path', sx, sy);
       FX.showToast(`⛏️ ${v.player}`, 'gold');
     } else if (latest.key === 'logPlayDeadEnd') {
       appState.lastPlacedKey = E.cellKey(v.x, v.y);
       const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
+      if (isRemoteOrAI) flyCardFromPlayerTile(actor.id, sx, sy);
       FX.triggerEffect('deadend', sx, sy);
       FX.showToast(`🚧 ${formatLog(latest)}`, 'danger');
     } else if (latest.key === 'logRockfall') {
       appState.lastPlacedKey = null;
       const { sx, sy } = getBoardCellScreenPos(v.x, v.y);
+      if (isRemoteOrAI) flyCardFromPlayerTile(actor.id, sx, sy);
       FX.triggerEffect('rockfall', sx, sy);
       FX.showToast(`💥 ${formatLog(latest)}`, 'danger');
     } else if (latest.key === 'logBreak') {
@@ -1190,7 +1243,7 @@
         const handNum = p.handCount !== undefined ? p.handCount : p.hand.length;
 
         return `
-          <div class="player-tile ${isTurn ? 'active-turn' : ''} ${targetClass}" ${targetAttr}>
+          <div class="player-tile ${isTurn ? 'active-turn' : ''} ${targetClass}" data-player-id="${p.id}" ${targetAttr}>
             <div class="player-tile-top">
               <div class="player-name-wrap">
                 <span class="player-name-text">${escHtml(p.name)}</span>
@@ -1971,7 +2024,8 @@
     if (action === 'activate-instant-card') {
       const card = getSelectedCard();
       if (card && card.type === 'action' && appState.selectedCardIndex !== null) {
-        dispatchHumanAction({ action: card.subtype, cardIndex: appState.selectedCardIndex });
+        const vp = document.getElementById('boardViewport');
+        flySelectedCardAndDispatch({ action: card.subtype, cardIndex: appState.selectedCardIndex }, vp);
       }
       return;
     }
@@ -2020,7 +2074,7 @@
     }
     if (action === 'discard-card') {
       if (appState.selectedCardIndex !== null) {
-        dispatchHumanAction({ action: 'discard', cardIndex: appState.selectedCardIndex });
+        flySelectedCardAndDispatch({ action: 'discard', cardIndex: appState.selectedCardIndex }, null, true);
       }
       return;
     }
@@ -2140,13 +2194,16 @@
     const placeSpot = el.getAttribute('data-place-spot');
     if (placeSpot && appState.selectedCardIndex !== null) {
       const [x, y] = placeSpot.split(',').map(Number);
-      dispatchHumanAction({
-        action: 'path',
-        cardIndex: appState.selectedCardIndex,
-        x,
-        y,
-        rotated: appState.rotated,
-      });
+      flySelectedCardAndDispatch(
+        {
+          action: 'path',
+          cardIndex: appState.selectedCardIndex,
+          x,
+          y,
+          rotated: appState.rotated,
+        },
+        el
+      );
       return;
     }
 
@@ -2156,21 +2213,18 @@
       const card = me.hand[appState.selectedCardIndex];
       if (!card || card.type !== 'action') return;
       if (card.subtype === 'break') {
-        dispatchHumanAction({
-          action: 'break',
-          cardIndex: appState.selectedCardIndex,
-          targetId,
-        });
+        flySelectedCardAndDispatch(
+          { action: 'break', cardIndex: appState.selectedCardIndex, targetId },
+          el
+        );
       } else if (card.subtype === 'repair') {
         const target = game.players[targetId];
         const fixable = card.tools.filter((tl) => target.broken[tl]);
         if (fixable.length === 1) {
-          dispatchHumanAction({
-            action: 'repair',
-            cardIndex: appState.selectedCardIndex,
-            targetId,
-            tool: fixable[0],
-          });
+          flySelectedCardAndDispatch(
+            { action: 'repair', cardIndex: appState.selectedCardIndex, targetId, tool: fixable[0] },
+            el
+          );
         } else if (fixable.length > 1) {
           appState.repairChoiceModal = {
             cardIndex: appState.selectedCardIndex,
@@ -2180,17 +2234,17 @@
           render();
         }
       } else if (card.subtype === 'trapped') {
-        dispatchHumanAction({ action: 'trapped', cardIndex: appState.selectedCardIndex, targetId });
+        flySelectedCardAndDispatch({ action: 'trapped', cardIndex: appState.selectedCardIndex, targetId }, el);
       } else if (card.subtype === 'free') {
-        dispatchHumanAction({ action: 'free', cardIndex: appState.selectedCardIndex, targetId });
+        flySelectedCardAndDispatch({ action: 'free', cardIndex: appState.selectedCardIndex, targetId }, el);
       } else if (card.subtype === 'inspect') {
-        dispatchHumanAction({ action: 'inspect', cardIndex: appState.selectedCardIndex, targetId });
+        flySelectedCardAndDispatch({ action: 'inspect', cardIndex: appState.selectedCardIndex, targetId }, el);
       } else if (card.subtype === 'swap_hat') {
-        dispatchHumanAction({ action: 'swap_hat', cardIndex: appState.selectedCardIndex, targetId });
+        flySelectedCardAndDispatch({ action: 'swap_hat', cardIndex: appState.selectedCardIndex, targetId }, el);
       } else if (card.subtype === 'swap_hand') {
-        dispatchHumanAction({ action: 'swap_hand', cardIndex: appState.selectedCardIndex, targetId });
+        flySelectedCardAndDispatch({ action: 'swap_hand', cardIndex: appState.selectedCardIndex, targetId }, el);
       } else if (['thief', 'quake_goals', 'pass_hands', 'mass_repair', 'gold_rain'].includes(card.subtype)) {
-        dispatchHumanAction({ action: card.subtype, cardIndex: appState.selectedCardIndex });
+        flySelectedCardAndDispatch({ action: card.subtype, cardIndex: appState.selectedCardIndex }, el);
       }
       return;
     }
@@ -2211,24 +2265,20 @@
     const rockfallStr = el.getAttribute('data-rockfall');
     if (rockfallStr && appState.selectedCardIndex !== null) {
       const [x, y] = rockfallStr.split(',').map(Number);
-      dispatchHumanAction({
-        action: 'rockfall',
-        cardIndex: appState.selectedCardIndex,
-        x,
-        y,
-      });
+      flySelectedCardAndDispatch(
+        { action: 'rockfall', cardIndex: appState.selectedCardIndex, x, y },
+        el
+      );
       return;
     }
 
     const mapGoalStr = el.getAttribute('data-map-goal');
     if (mapGoalStr && appState.selectedCardIndex !== null) {
       const [x, y] = mapGoalStr.split(',').map(Number);
-      dispatchHumanAction({
-        action: 'map',
-        cardIndex: appState.selectedCardIndex,
-        x,
-        y,
-      });
+      flySelectedCardAndDispatch(
+        { action: 'map', cardIndex: appState.selectedCardIndex, x, y },
+        el
+      );
     }
   });
 

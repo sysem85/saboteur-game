@@ -111,6 +111,11 @@
       this.playTone(520, 680, 0.06, 'sine', 0.07);
     }
 
+    sfxCardFly() {
+      this.playTone(260, 640, 0.14, 'sine', 0.09);
+      this.playNoise(0.11, 0.06);
+    }
+
     sfxPop() {
       this.playTone(420, 760, 0.09, 'sine', 0.1);
     }
@@ -320,6 +325,70 @@
       setTimeout(() => {
         if (el.parentNode) el.remove();
       }, 1150);
+    }
+
+    // Smooth flying card animation from a source rect/element to a target (x, y)
+    flyCard(fromRect, toX, toY, cardInnerHtml, opts = {}) {
+      if (!fromRect) {
+        if (opts.onLand) opts.onLand();
+        return;
+      }
+      this.sfxCardFly();
+      const duration = opts.duration || 310;
+      const isDiscard = !!opts.isDiscard;
+
+      const el = document.createElement('div');
+      el.className = `fx-flying-card ${isDiscard ? 'is-discard' : ''}`;
+      el.style.left = `${fromRect.left}px`;
+      el.style.top = `${fromRect.top}px`;
+      el.style.width = `${fromRect.width}px`;
+      el.style.height = `${fromRect.height}px`;
+      el.innerHTML = isDiscard
+        ? `<div class="fx-card-back">⛏️</div>`
+        : cardInnerHtml;
+
+      document.body.appendChild(el);
+
+      const startCx = fromRect.left + fromRect.width / 2;
+      const startCy = fromRect.top + fromRect.height / 2;
+      const dx = toX - startCx;
+      const dy = toY - startCy;
+      const midX = dx * 0.5;
+      const midY = dy * 0.5 - 46; // gentle parabolic arc upward!
+      const tilt = dx >= 0 ? 14 : -14;
+
+      const anim = el.animate(
+        [
+          {
+            transform: 'translate(0px, 0px) scale(1.06) rotate(0deg)',
+            opacity: 1,
+          },
+          {
+            transform: `translate(${midX}px, ${midY}px) scale(${isDiscard ? 0.85 : 1.18}) rotate(${tilt}deg)`,
+            opacity: 1,
+            offset: 0.48,
+          },
+          {
+            transform: `translate(${dx}px, ${dy}px) scale(${isDiscard ? 0.35 : 0.78}) rotate(${isDiscard ? tilt * 3 : 0}deg)`,
+            opacity: isDiscard ? 0.15 : 0.92,
+          },
+        ],
+        {
+          duration,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards',
+        }
+      );
+
+      let landed = false;
+      const finish = () => {
+        if (landed) return;
+        landed = true;
+        if (el.parentNode) el.remove();
+        if (opts.onLand) opts.onLand();
+      };
+      anim.onfinish = finish;
+      setTimeout(finish, duration + 40);
     }
 
     spawnEmojiBubble(emoji, senderName = '') {
