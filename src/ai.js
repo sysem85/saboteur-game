@@ -41,17 +41,49 @@
     if (!hand || hand.length === 0) return null;
 
     const isSaboteur = player.role === 'saboteur';
-    const isBroken = E.isPlayerBroken(player);
+    const isGeologist = player.role === 'geologist';
+    const canDig = E.canPlayerPlacePath(player);
     const targets = getTargetGoalsForPlayer(state, player);
 
-    // 1. If broken, prioritize repairing self (both Miner and Saboteur want mobility, though Saboteur slightly less urgent)
-    if (isBroken) {
+    // 0. If Trapped (S2), immediately Free self if holding Free card!
+    if (player.trapped) {
+      const freeIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'free');
+      if (freeIdx !== -1) {
+        return { action: 'free', cardIndex: freeIdx, targetId: playerId };
+      }
+    }
+
+    // 1. If broken, prioritize repairing self
+    if (E.isPlayerBroken(player)) {
       for (let i = 0; i < hand.length; i++) {
         const c = hand[i];
         if (c.type === 'action' && c.subtype === 'repair') {
           const fixable = c.tools.find((tl) => player.broken[tl]);
           if (fixable) {
             return { action: 'repair', cardIndex: i, targetId: playerId, tool: fixable };
+          }
+        }
+      }
+    }
+
+    // 1b. Play Thief on self (free bonus gold at round end!)
+    if (!player.hasThief) {
+      const thiefIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'thief');
+      if (thiefIdx !== -1 && Math.random() < 0.75) {
+        return { action: 'thief', cardIndex: thiefIdx };
+      }
+    }
+
+    // 1c. Geologist strongly prefers placing Crystal path cards!
+    if (isGeologist && canDig) {
+      for (let i = 0; i < hand.length; i++) {
+        const c = hand[i];
+        if (c.type === 'path' && c.crystals > 0) {
+          for (const rotated of [false, true]) {
+            const spots = E.getValidPlacements(state.board, c, rotated);
+            if (spots.length > 0) {
+              return { action: 'path', cardIndex: i, x: spots[0].x, y: spots[0].y, rotated };
+            }
           }
         }
       }
@@ -73,10 +105,41 @@
       }
     }
 
+    // 2b. Occasionally use Inspect / Trap / Swap Hat / Swap Hand in Saboteur 2
+    const trapIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'trapped');
+    if (trapIdx !== -1 && Math.random() < 0.55) {
+      const candidates = state.players
+        .filter((p) => p.id !== player.id && !p.trapped)
+        .sort((a, b) =>
+          isSaboteur
+            ? (state.suspicion[a.id] || 0) - (state.suspicion[b.id] || 0)
+            : (state.suspicion[b.id] || 0) - (state.suspicion[a.id] || 0)
+        );
+      if (candidates.length > 0) {
+        return { action: 'trapped', cardIndex: trapIdx, targetId: candidates[0].id };
+      }
+    }
+
+    const inspectIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'inspect');
+    if (inspectIdx !== -1 && Math.random() < 0.45) {
+      const unknown = state.players.find((p) => p.id !== player.id && !player.knownRoles[p.id]);
+      if (unknown) {
+        return { action: 'inspect', cardIndex: inspectIdx, targetId: unknown.id };
+      }
+    }
+
+    const swapHatIdx = hand.findIndex((c) => c.type === 'action' && c.subtype === 'swap_hat');
+    if (swapHatIdx !== -1 && state.unusedRoles && state.unusedRoles.length > 0 && Math.random() < 0.3) {
+      const others = state.players.filter((p) => p.id !== player.id);
+      if (others.length > 0) {
+        return { action: 'swap_hat', cardIndex: swapHatIdx, targetId: others[Math.floor(Math.random() * others.length)].id };
+      }
+    }
+
     if (!isSaboteur) {
-      return chooseMinerMove(state, player, targets, isBroken);
+      return chooseMinerMove(state, player, targets, !canDig);
     } else {
-      return chooseSaboteurMove(state, player, targets, isBroken);
+      return chooseSaboteurMove(state, player, targets, !canDig);
     }
   }
 
@@ -91,6 +154,9 @@
       for (let i = 0; i < hand.length; i++) {
         const card = hand[i];
         if (card.type !== 'path' || !card.connected) continue;
+        // Blue miner avoids placing Green Door, Green miner avoids placing Blue Door!
+        if (player.role === 'blue_miner' && card.door === 'green') continue;
+        if (player.role === 'green_miner' && card.door === 'blue') continue;
 
         for (const rotated of [false, true]) {
           const spots = E.getValidPlacements(state.board, card, rotated);
@@ -291,6 +357,9 @@
       for (let i = 0; i < hand.length; i++) {
         const card = hand[i];
         if (card.type !== 'path' || !card.connected) continue;
+        // Blue miner avoids placing Green Door, Green miner avoids placing Blue Door!
+        if (player.role === 'blue_miner' && card.door === 'green') continue;
+        if (player.role === 'green_miner' && card.door === 'blue') continue;
         for (const rotated of [false, true]) {
           const open = E.rotateOpen(card.open, rotated);
           const spots = E.getValidPlacements(state.board, card, rotated);

@@ -63,15 +63,23 @@
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${inner}${slash}</svg>`;
   }
 
-  // Illustrated Dwarf Role Portraits
+  // Illustrated Dwarf Role Portraits (Classic + Full Saboteur 2)
   function renderDwarfPortraitSVG(role, size = 46) {
     const id = uid('dw');
-    if (role === 'miner') {
+
+    if (role === 'miner' || role === 'blue_miner' || role === 'green_miner') {
+      const palette =
+        role === 'blue_miner'
+          ? { bg1: '#1d4ed8', stroke: '#60a5fa', helm: '#2563eb', brim: '#1e40af', beard: '#7c2d12' }
+          : role === 'green_miner'
+          ? { bg1: '#15803d', stroke: '#4ade80', helm: '#16a34a', brim: '#166534', beard: '#713f12' }
+          : { bg1: '#78350f', stroke: '#facc15', helm: '#d97706', brim: '#b45309', beard: '#9a3412' };
+
       return `
         <svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
           <defs>
             <radialGradient id="${id}_bg" cx="50%" cy="35%" r="60%">
-              <stop offset="0%" stop-color="#78350f"/>
+              <stop offset="0%" stop-color="${palette.bg1}"/>
               <stop offset="100%" stop-color="#1c1917"/>
             </radialGradient>
             <radialGradient id="${id}_lamp" cx="50%" cy="50%" r="50%">
@@ -80,21 +88,65 @@
               <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
             </radialGradient>
           </defs>
-          <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#${id}_bg)" stroke="#facc15" stroke-width="2.5"/>
-          <!-- Helmet -->
-          <path d="M16 30c0-10 7-17 16-17s16 7 16 17H16z" fill="#d97706" stroke="#78350f" stroke-width="2"/>
-          <rect x="13" y="27" width="38" height="5" rx="2.5" fill="#b45309" stroke="#78350f" stroke-width="1.5"/>
-          <!-- Headlamp -->
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#${id}_bg)" stroke="${palette.stroke}" stroke-width="2.5"/>
+          <path d="M16 30c0-10 7-17 16-17s16 7 16 17H16z" fill="${palette.helm}" stroke="#1c1917" stroke-width="1.8"/>
+          <rect x="13" y="27" width="38" height="5" rx="2.5" fill="${palette.brim}" stroke="#1c1917" stroke-width="1.4"/>
           <circle cx="32" cy="21" r="10" fill="url(#${id}_lamp)" opacity="0.8"/>
           <circle cx="32" cy="21" r="4.5" fill="#fef08a" stroke="#92400e" stroke-width="1.8"/>
-          <!-- Face -->
           <rect x="20" y="31" width="24" height="12" rx="5" fill="#fed7aa"/>
           <circle cx="26.5" cy="36" r="2" fill="#1c1917"/>
           <circle cx="37.5" cy="36" r="2" fill="#1c1917"/>
           <ellipse cx="32" cy="39.5" rx="4" ry="2.8" fill="#fdba74"/>
-          <!-- Majestic Beard -->
-          <path d="M17 39c0 12 6 19 15 19s15-7 15-19c-4 3-9 2-15 2s-11 1-15-2z" fill="#9a3412" stroke="#431407" stroke-width="1.8"/>
-          <path d="M23 41c2 2 6 2 9 0 3 2 7 2 9 0" fill="none" stroke="#c2410c" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M17 39c0 12 6 19 15 19s15-7 15-19c-4 3-9 2-15 2s-11 1-15-2z" fill="${palette.beard}" stroke="#431407" stroke-width="1.8"/>
+        </svg>
+      `;
+    }
+
+    if (role === 'boss') {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#2e1065" stroke="#c084fc" stroke-width="2.5"/>
+          <!-- Top Hat -->
+          <rect x="20" y="10" width="24" height="16" rx="2" fill="#18181b" stroke="#a855f7" stroke-width="1.5"/>
+          <rect x="13" y="24" width="38" height="4.5" rx="2" fill="#27272a" stroke="#c084fc" stroke-width="1.4"/>
+          <rect x="20" y="21" width="24" height="3" fill="#eab308"/>
+          <!-- Face + Monocle -->
+          <rect x="20" y="29" width="24" height="12" rx="5" fill="#fed7aa"/>
+          <circle cx="26.5" cy="34.5" r="2" fill="#1c1917"/>
+          <circle cx="37.5" cy="34.5" r="3.6" fill="none" stroke="#facc15" stroke-width="1.6"/>
+          <circle cx="37.5" cy="34.5" r="1.7" fill="#1c1917"/>
+          <path d="M18 39c0 11 6 18 14 18s14-7 14-18c-4 2-9 2-14 2s-10 0-14-2z" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.5"/>
+        </svg>
+      `;
+    }
+
+    if (role === 'profiteer') {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#422006" stroke="#fbbf24" stroke-width="2.5"/>
+          <path d="M16 28c2-11 9-16 16-16s14 5 16 16H16z" fill="#854d0e" stroke="#facc15" stroke-width="1.6"/>
+          <rect x="20" y="28" width="24" height="12" rx="5" fill="#fed7aa"/>
+          <path d="M24 34h5M35 34h5" stroke="#1c1917" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M18 38c1 11 6 18 14 18s13-7 14-18c-4 2-9 2-14 2s-10 0-14-2z" fill="#78350f" stroke="#451a03" stroke-width="1.5"/>
+          <!-- Gold coin symbol -->
+          <circle cx="48" cy="48" r="7.5" fill="#facc15" stroke="#854d0e" stroke-width="1.8"/>
+          <text x="48" y="52" text-anchor="middle" font-size="11" font-weight="900" fill="#422006">$</text>
+        </svg>
+      `;
+    }
+
+    if (role === 'geologist') {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#083344" stroke="#22d3ee" stroke-width="2.5"/>
+          <path d="M16 29c0-10 7-16 16-16s16 6 16 16H16z" fill="#0e7490" stroke="#67e8f9" stroke-width="1.6"/>
+          <!-- Goggles -->
+          <rect x="19" y="27" width="26" height="13" rx="5" fill="#fed7aa"/>
+          <circle cx="26.5" cy="33" r="4.2" fill="#cffafe" stroke="#0891b2" stroke-width="1.8"/>
+          <circle cx="37.5" cy="33" r="4.2" fill="#cffafe" stroke="#0891b2" stroke-width="1.8"/>
+          <path d="M18 39c1 11 6 17 14 17s13-6 14-17c-4 2-9 2-14 2s-10 0-14-2z" fill="#64748b" stroke="#334155" stroke-width="1.5"/>
+          <!-- Crystal gem -->
+          <polygon points="49,38 55,47 49,56 43,47" fill="#22d3ee" stroke="#ecfeff" stroke-width="1.5"/>
         </svg>
       `;
     }
@@ -273,11 +325,9 @@
       specialOverlay = `
         <circle cx="50" cy="50" r="34" fill="url(#${id}_goldGlow)"/>
         <circle cx="50" cy="50" r="24" fill="#422006" stroke="#fde047" stroke-width="3"/>
-        <!-- Rich pile of gold nuggets -->
         <polygon points="34,58 43,40 55,44 50,62" fill="#eab308" stroke="#854d0e" stroke-width="1.5"/>
         <polygon points="48,62 54,42 67,48 63,62" fill="#facc15" stroke="#854d0e" stroke-width="1.5"/>
         <polygon points="42,50 50,33 61,45 50,55" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
-        <!-- Sparkle stars -->
         <path d="M36 36l2-5 2 5 5 2-5 2-2 5-2-5-5-2z" fill="#ffffff"/>
         <path d="M64 33l1.3-3.5 1.3 3.5 3.5 1.3-3.5 1.3-1.3 3.5-1.3-3.5-3.5-1.3z" fill="#fef08a"/>
       `;
@@ -287,6 +337,50 @@
         <polygon points="35,58 42,38 56,41 53,61" fill="#57534e" stroke="#292524" stroke-width="1.5"/>
         <polygon points="50,61 55,43 67,49 62,62" fill="#44403c" stroke="#292524" stroke-width="1.5"/>
         <polygon points="43,49 51,35 60,45 50,54" fill="#78716c" stroke="#292524" stroke-width="1.5"/>
+      `;
+    }
+
+    // Saboteur 2 Special Tile Overlays (Doors, Ladders, Bridges, Crystals)
+    if (cellOrCard.bridge) {
+      // Wooden overpass bridge spanning E-W over the N-S tunnel
+      specialOverlay += `
+        <rect x="24" y="30" width="52" height="40" rx="3" fill="#78350f" stroke="#291a0d" stroke-width="2.5"/>
+        <line x1="24" y1="34" x2="76" y2="34" stroke="#d97706" stroke-width="3"/>
+        <line x1="24" y1="66" x2="76" y2="66" stroke="#d97706" stroke-width="3"/>
+        <line x1="34" y1="34" x2="34" y2="66" stroke="#451a03" stroke-width="2"/>
+        <line x1="45" y1="34" x2="45" y2="66" stroke="#451a03" stroke-width="2"/>
+        <line x1="56" y1="34" x2="56" y2="66" stroke="#451a03" stroke-width="2"/>
+        <line x1="67" y1="34" x2="67" y2="66" stroke="#451a03" stroke-width="2"/>
+        <line x1="24" y1="43" x2="76" y2="43" stroke="#cbd5e1" stroke-width="2"/>
+        <line x1="24" y1="57" x2="76" y2="57" stroke="#cbd5e1" stroke-width="2"/>
+      `;
+    }
+    if (cellOrCard.door === 'blue' || cellOrCard.door === 'green') {
+      const isBlue = cellOrCard.door === 'blue';
+      const fill = isBlue ? '#1d4ed8' : '#15803d';
+      const stroke = isBlue ? '#93c5fd' : '#86efac';
+      specialOverlay += `
+        <rect x="33" y="31" width="34" height="38" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="3"/>
+        <line x1="50" y1="33" x2="50" y2="68" stroke="${stroke}" stroke-width="1.5" opacity="0.6"/>
+        <circle cx="58" cy="52" r="3" fill="#fde047"/>
+      `;
+    }
+    if (cellOrCard.ladder) {
+      specialOverlay += `
+        <circle cx="50" cy="50" r="18" fill="#1c140e" stroke="#fbbf24" stroke-width="2.5"/>
+        <line x1="44" y1="37" x2="44" y2="63" stroke="#f59e0b" stroke-width="2.8" stroke-linecap="round"/>
+        <line x1="56" y1="37" x2="56" y2="63" stroke="#f59e0b" stroke-width="2.8" stroke-linecap="round"/>
+        <line x1="44" y1="43" x2="56" y2="43" stroke="#fde047" stroke-width="2"/>
+        <line x1="44" y1="50" x2="56" y2="50" stroke="#fde047" stroke-width="2"/>
+        <line x1="44" y1="57" x2="56" y2="57" stroke="#fde047" stroke-width="2"/>
+      `;
+    }
+    if (cellOrCard.crystals > 0) {
+      specialOverlay += `
+        <polygon points="18,22 25,11 30,24 22,30" fill="#22d3ee" stroke="#ecfeff" stroke-width="1.4"/>
+        <polygon points="78,74 86,62 90,77 80,84" fill="#38bdf8" stroke="#ecfeff" stroke-width="1.4"/>
+        <polygon points="73,20 82,12 86,25 76,27" fill="#a855f7" stroke="#f3e8ff" stroke-width="1.2"/>
+        <circle cx="24" cy="18" r="2" fill="#ffffff"/>
       `;
     }
 
@@ -445,6 +539,95 @@
             <!-- Red X marks the gold -->
             <line x1="53" y1="29" x2="62" y2="38" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
             <line x1="62" y1="29" x2="53" y2="38" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'trapped') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#271418" stroke="#ef4444" stroke-width="2.5"/>
+            <line x1="20" y1="12" x2="20" y2="68" stroke="#9ca3af" stroke-width="5" stroke-linecap="round"/>
+            <line x1="34" y1="12" x2="34" y2="68" stroke="#9ca3af" stroke-width="5" stroke-linecap="round"/>
+            <line x1="46" y1="12" x2="46" y2="68" stroke="#9ca3af" stroke-width="5" stroke-linecap="round"/>
+            <line x1="60" y1="12" x2="60" y2="68" stroke="#9ca3af" stroke-width="5" stroke-linecap="round"/>
+            <rect x="14" y="24" width="52" height="6" rx="2" fill="#52525b"/>
+            <rect x="14" y="50" width="52" height="6" rx="2" fill="#52525b"/>
+            <rect x="31" y="34" width="18" height="15" rx="3" fill="#dc2626" stroke="#fca5a5" stroke-width="1.8"/>
+            <path d="M35 34v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#fca5a5" stroke-width="2.5"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'free') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#11271a" stroke="#22c55e" stroke-width="2.5"/>
+            <circle cx="29" cy="40" r="13" fill="none" stroke="#fde047" stroke-width="5"/>
+            <line x1="42" y1="40" x2="66" y2="40" stroke="#fde047" stroke-width="5" stroke-linecap="round"/>
+            <line x1="56" y1="40" x2="56" y2="51" stroke="#fde047" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="64" y1="40" x2="64" y2="49" stroke="#fde047" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M18 18l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" fill="#86efac"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'inspect') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#0c2438" stroke="#38bdf8" stroke-width="2.5"/>
+            <circle cx="36" cy="36" r="16" fill="#082f49" stroke="#7dd3fc" stroke-width="4"/>
+            <line x1="48" y1="48" x2="64" y2="64" stroke="#f59e0b" stroke-width="7" stroke-linecap="round"/>
+            <ellipse cx="36" cy="36" rx="10" ry="6" fill="#e0f2fe"/>
+            <circle cx="36" cy="36" r="3.5" fill="#0284c7"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'swap_hat') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#2e1742" stroke="#c084fc" stroke-width="2.5"/>
+            <path d="M22 44c0-11 8-18 18-18s18 7 18 18H22z" fill="#9333ea" stroke="#e9d5ff" stroke-width="2"/>
+            <rect x="16" y="42" width="48" height="7" rx="3" fill="#7e22ce" stroke="#e9d5ff" stroke-width="1.8"/>
+            <path d="M18 60h44M54 54l8 6-8 6M26 54l-8 6 8 6" fill="none" stroke="#fde047" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'swap_hand') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#2b2112" stroke="#fb923c" stroke-width="2.5"/>
+            <rect x="14" y="18" width="22" height="30" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2" transform="rotate(-10 25 33)"/>
+            <rect x="44" y="32" width="22" height="30" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2" transform="rotate(10 55 47)"/>
+            <path d="M40 19h18l-5-5m-13 47H22l5 5" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (card.subtype === 'thief') {
+      return `
+        <div class="action-art">
+          <svg viewBox="0 0 80 80" class="card-svg">
+            <rect x="2" y="2" width="76" height="76" rx="10" fill="#271d14" stroke="#facc15" stroke-width="2.5"/>
+            <circle cx="40" cy="36" r="18" fill="#18181b" stroke="#52525b" stroke-width="2"/>
+            <rect x="24" y="28" width="32" height="11" rx="5" fill="#09090b"/>
+            <circle cx="33" cy="33.5" r="2.5" fill="#fde047"/>
+            <circle cx="47" cy="33.5" r="2.5" fill="#fde047"/>
+            <circle cx="56" cy="56" r="11" fill="#facc15" stroke="#854d0e" stroke-width="2"/>
+            <text x="56" y="61" text-anchor="middle" font-size="14" font-weight="900" fill="#422006">$</text>
           </svg>
         </div>
       `;

@@ -21,6 +21,7 @@
     lang: 'zh',
     screen: 'lobby', // 'lobby' | 'game'
     lobbyTab: initialRoomParam ? 'online' : 'local', // 'local' | 'online'
+    expansion: 's2', // 'classic' | 's2'
     preset: 'solo', // 'solo' | 'passplay' | 'mixed'
     saboteurMode: 'balanced', // 'balanced' | 'chaos' | 'classic'
     playerCount: 5,
@@ -52,6 +53,8 @@
     roleVisible: true,
     passCurtainForPlayerId: null,
     mapPeekModal: null, // { goalType, posKey, viewerId }
+    inspectModal: null, // { targetName, targetRole, viewerId }
+    swapHatModal: null, // { newRole }
     repairChoiceModal: null, // { cardIndex, targetId, tools }
     showRules: false,
     showLogModal: false,
@@ -90,6 +93,25 @@
     return tool;
   }
 
+  function getRoleInfo(role) {
+    switch (role) {
+      case 'blue_miner':
+        return { name: tr('roleBlueMiner'), desc: tr('roleBlueMinerDesc'), color: '#60a5fa' };
+      case 'green_miner':
+        return { name: tr('roleGreenMiner'), desc: tr('roleGreenMinerDesc'), color: '#4ade80' };
+      case 'boss':
+        return { name: tr('roleBoss'), desc: tr('roleBossDesc'), color: '#c084fc' };
+      case 'profiteer':
+        return { name: tr('roleProfiteer'), desc: tr('roleProfiteerDesc'), color: '#fbbf24' };
+      case 'geologist':
+        return { name: tr('roleGeologist'), desc: tr('roleGeologistDesc'), color: '#22d3ee' };
+      case 'saboteur':
+        return { name: tr('roleSaboteur'), desc: tr('roleSaboteurDesc'), color: '#f87171' };
+      default:
+        return { name: tr('roleMiner'), desc: tr('roleMinerDesc'), color: '#facc15' };
+    }
+  }
+
   function countHumans(game) {
     return game.players.filter((p) => !p.isAI).length;
   }
@@ -100,6 +122,9 @@
     }
     if (appState.mapPeekModal && appState.mapPeekModal.viewerId !== undefined) {
       return game.players[appState.mapPeekModal.viewerId] || null;
+    }
+    if (appState.inspectModal && appState.inspectModal.viewerId !== undefined) {
+      return game.players[appState.inspectModal.viewerId] || null;
     }
     const current = game.players[game.currentPlayerIndex];
     if (!current.isAI) return current;
@@ -137,12 +162,19 @@
 
     // Check round victory celebration first
     if (game.phase === 'round_end' && game.roundResult) {
-      if (game.roundResult.winnerRole === 'miner') {
-        FX.celebrateGoldRain();
-        FX.showToast('🏆 ' + tr('roundEndMinerWin'), 'gold');
-      } else {
+      const wr = game.roundResult.winnerRole;
+      if (wr === 'saboteur') {
         FX.celebrateSaboteur();
         FX.showToast('💣 ' + tr('roundEndSaboteurWin'), 'danger');
+      } else {
+        FX.celebrateGoldRain();
+        const msg =
+          wr === 'blue'
+            ? tr('roundEndBlueWin')
+            : wr === 'green'
+            ? tr('roundEndGreenWin')
+            : '🏆 ' + tr('roundEndMinerWin');
+        FX.showToast(msg, 'gold');
       }
       return;
     }
@@ -181,6 +213,24 @@
     } else if (latest.key === 'logPlayerReconnected') {
       FX.sfxRepair();
       FX.showToast(`🟢 ${formatLog(latest)}`, 'good');
+    } else if (latest.key === 'logTrapped') {
+      FX.triggerEffect('break');
+      FX.showToast(`🔒 ${formatLog(latest)}`, 'danger');
+    } else if (latest.key === 'logFree') {
+      FX.triggerEffect('repair');
+      FX.showToast(`🔓 ${formatLog(latest)}`, 'good');
+    } else if (latest.key === 'logInspect') {
+      FX.triggerEffect('map');
+      FX.showToast(`🕵️ ${formatLog(latest)}`, 'info');
+    } else if (latest.key === 'logSwapHat') {
+      FX.triggerEffect('map');
+      FX.showToast(`🎩 ${formatLog(latest)}`, 'gold');
+    } else if (latest.key === 'logSwapHand') {
+      FX.sfxRotate();
+      FX.showToast(`🔄 ${formatLog(latest)}`, 'gold');
+    } else if (latest.key === 'logThiefPlay') {
+      FX.sfxClick();
+      FX.showToast(`🤏 ${formatLog(latest)}`, 'gold');
     }
   }
 
@@ -247,6 +297,14 @@
       appState.mapPeekModal = { goalType, posKey, viewerId: appState.myOnlinePlayerId };
       render();
     },
+    inspectResult: (targetName, targetRole) => {
+      appState.inspectModal = { targetName, targetRole, viewerId: appState.myOnlinePlayerId };
+      render();
+    },
+    swapHatNotice: (newRole) => {
+      appState.swapHatModal = { newRole };
+      render();
+    },
     guestAction: (senderId, payload, conn) => {
       // Host validates and executes Guest's move
       if (appState.onlineRole !== 'host' || !appState.game || appState.game.phase !== 'playing') return;
@@ -268,6 +326,24 @@
         if (res.ok) {
           NET.sendMapResultToGuest(conn.peer, res.goalType, res.posKey);
         }
+      } else if (payload.action === 'trapped') {
+        res = E.playTrappedCard(game, senderId, payload.cardIndex, payload.targetId);
+      } else if (payload.action === 'free') {
+        res = E.playFreeCard(game, senderId, payload.cardIndex, payload.targetId);
+      } else if (payload.action === 'inspect') {
+        res = E.playInspectCard(game, senderId, payload.cardIndex, payload.targetId);
+        if (res.ok) {
+          NET.sendInspectResultToGuest(conn.peer, res.targetName, res.targetRole);
+        }
+      } else if (payload.action === 'swap_hat') {
+        res = E.playSwapHatCard(game, senderId, payload.cardIndex, payload.targetId);
+        if (res.ok) {
+          notifySwapHatTarget(res.targetId, res.newRole);
+        }
+      } else if (payload.action === 'swap_hand') {
+        res = E.playSwapHandCard(game, senderId, payload.cardIndex, payload.targetId);
+      } else if (payload.action === 'thief') {
+        res = E.playThiefCard(game, senderId, payload.cardIndex);
       } else if (payload.action === 'discard') {
         res = E.discardCard(game, senderId, payload.cardIndex);
       }
@@ -345,6 +421,24 @@
     render();
   }
 
+  function notifySwapHatTarget(targetId, newRole) {
+    if (appState.onlineMode && appState.onlineRole === 'host') {
+      if (targetId === 0) {
+        appState.swapHatModal = { newRole };
+      } else {
+        const seat = NET.roomPlayers.find((p) => p.id === targetId);
+        if (seat && seat.peerId && seat.peerId !== 'HOST') {
+          NET.sendSwapHatNoticeToGuest(seat.peerId, newRole);
+        }
+      }
+    } else if (!appState.onlineMode) {
+      const target = appState.game.players[targetId];
+      if (target && !target.isAI && countHumans(appState.game) === 1) {
+        appState.swapHatModal = { newRole };
+      }
+    }
+  }
+
   function startLocalGame() {
     clearAITimer();
     NET.disconnect();
@@ -353,7 +447,10 @@
     appState.onlineStatus = 'idle';
 
     const configs = appState.lobbyPlayers.slice(0, appState.playerCount);
-    appState.game = E.createGame(configs, { saboteurMode: appState.saboteurMode });
+    appState.game = E.createGame(configs, {
+      expansion: appState.expansion,
+      saboteurMode: appState.saboteurMode,
+    });
     appState.screen = 'game';
     appState.selectedCardIndex = null;
     appState.rotated = false;
@@ -372,7 +469,10 @@
     clearAITimer();
     appState.onlineMode = true;
     appState.myOnlinePlayerId = 0;
-    appState.game = E.createGame(appState.onlineRoomPlayers, { saboteurMode: appState.saboteurMode });
+    appState.game = E.createGame(appState.onlineRoomPlayers, {
+      expansion: appState.expansion,
+      saboteurMode: appState.saboteurMode,
+    });
     appState.screen = 'game';
     appState.selectedCardIndex = null;
     appState.rotated = false;
@@ -445,6 +545,19 @@
       E.playRockfallCard(game, current.id, move.cardIndex, move.x, move.y);
     } else if (move.action === 'map') {
       E.playMapCard(game, current.id, move.cardIndex, move.x, move.y);
+    } else if (move.action === 'trapped') {
+      E.playTrappedCard(game, current.id, move.cardIndex, move.targetId);
+    } else if (move.action === 'free') {
+      E.playFreeCard(game, current.id, move.cardIndex, move.targetId);
+    } else if (move.action === 'inspect') {
+      E.playInspectCard(game, current.id, move.cardIndex, move.targetId);
+    } else if (move.action === 'swap_hat') {
+      const r = E.playSwapHatCard(game, current.id, move.cardIndex, move.targetId);
+      if (r.ok) notifySwapHatTarget(r.targetId, r.newRole);
+    } else if (move.action === 'swap_hand') {
+      E.playSwapHandCard(game, current.id, move.cardIndex, move.targetId);
+    } else if (move.action === 'thief') {
+      E.playThiefCard(game, current.id, move.cardIndex);
     } else {
       E.discardCard(game, current.id, move.cardIndex);
     }
@@ -497,6 +610,32 @@
         render();
         return;
       }
+    } else if (payload.action === 'trapped') {
+      res = E.playTrappedCard(game, actorId, payload.cardIndex, payload.targetId);
+    } else if (payload.action === 'free') {
+      res = E.playFreeCard(game, actorId, payload.cardIndex, payload.targetId);
+    } else if (payload.action === 'inspect') {
+      res = E.playInspectCard(game, actorId, payload.cardIndex, payload.targetId);
+      if (res.ok) {
+        clearAITimer();
+        appState.selectedCardIndex = null;
+        appState.inspectModal = { targetName: res.targetName, targetRole: res.targetRole, viewerId: actorId };
+        triggerFXFromLatestLog(game);
+        if (appState.onlineMode && appState.onlineRole === 'host') {
+          NET.broadcastGameState(game);
+        }
+        render();
+        return;
+      }
+    } else if (payload.action === 'swap_hat') {
+      res = E.playSwapHatCard(game, actorId, payload.cardIndex, payload.targetId);
+      if (res.ok) {
+        notifySwapHatTarget(res.targetId, res.newRole);
+      }
+    } else if (payload.action === 'swap_hand') {
+      res = E.playSwapHandCard(game, actorId, payload.cardIndex, payload.targetId);
+    } else if (payload.action === 'thief') {
+      res = E.playThiefCard(game, actorId, payload.cardIndex);
     } else if (payload.action === 'discard') {
       res = E.discardCard(game, actorId, payload.cardIndex);
     }
@@ -521,17 +660,23 @@
 
   function getCardLabel(card) {
     if (card.type === 'path') {
+      if (card.door === 'blue') return tr('cardDoorBlue');
+      if (card.door === 'green') return tr('cardDoorGreen');
+      if (card.ladder) return tr('cardLadder');
+      if (card.bridge) return tr('cardBridge');
+      if (card.crystals > 0) return tr('cardCrystal');
       return card.connected ? tr('cardPath') : tr('cardDeadEnd');
     }
-    if (card.subtype === 'break') {
-      return tr('cardBreak', { tool: toolName(card.tool) });
-    }
-    if (card.subtype === 'repair') {
-      const names = card.tools.map(toolName).join('/');
-      return tr('cardRepair', { tool: names });
-    }
+    if (card.subtype === 'break') return tr('cardBreak', { tool: toolName(card.tool) });
+    if (card.subtype === 'repair') return tr('cardRepair', { tool: card.tools.map(toolName).join('/') });
     if (card.subtype === 'rockfall') return tr('cardRockfall');
     if (card.subtype === 'map') return tr('cardMap');
+    if (card.subtype === 'trapped') return tr('cardTrapped');
+    if (card.subtype === 'free') return tr('cardFree');
+    if (card.subtype === 'inspect') return tr('cardInspect');
+    if (card.subtype === 'swap_hat') return tr('cardSwapHat');
+    if (card.subtype === 'swap_hand') return tr('cardSwapHand');
+    if (card.subtype === 'thief') return tr('cardThief');
     return '';
   }
 
@@ -546,6 +691,9 @@
     if (!myTurn) {
       if (current.isAI) return { text: tr('aiThinking', { name: current.name }), warn: false };
       return { text: tr('onlineWaitingPlayer', { name: current.name }), warn: false };
+    }
+    if (current.trapped && (!selectedCard || selectedCard.type === 'path')) {
+      return { text: tr('trappedWarning'), warn: true };
     }
     if (E.isPlayerBroken(current) && (!selectedCard || selectedCard.type === 'path')) {
       return { text: tr('brokenWarning'), warn: true };
@@ -563,6 +711,12 @@
     if (selectedCard.subtype === 'repair') return { text: tr('hintSelectPlayerRepair'), warn: false };
     if (selectedCard.subtype === 'rockfall') return { text: tr('hintSelectRockfall'), warn: false };
     if (selectedCard.subtype === 'map') return { text: tr('hintSelectMap'), warn: false };
+    if (selectedCard.subtype === 'trapped') return { text: tr('hintSelectTrapped'), warn: false };
+    if (selectedCard.subtype === 'free') return { text: tr('hintSelectFree'), warn: false };
+    if (selectedCard.subtype === 'inspect') return { text: tr('hintSelectInspect'), warn: false };
+    if (selectedCard.subtype === 'swap_hat') return { text: tr('hintSelectSwapHat'), warn: false };
+    if (selectedCard.subtype === 'swap_hand') return { text: tr('hintSelectSwapHand'), warn: false };
+    if (selectedCard.subtype === 'thief') return { text: tr('hintPlayThief'), warn: false };
     return { text: tr('hintSelectCard'), warn: false };
   }
 
@@ -608,6 +762,10 @@
 
   function renderSaboteurModeSelector() {
     return `
+      <div class="mode-tabs" style="margin-bottom:10px;">
+        <button class="mode-tab ${appState.expansion === 'classic' ? 'active' : ''}" data-expansion="classic">${tr('expClassic')}</button>
+        <button class="mode-tab ${appState.expansion === 's2' ? 'active' : ''}" data-expansion="s2">${tr('expS2')}</button>
+      </div>
       <div class="preset-row" style="margin-bottom:12px;">
         <button class="btn preset-btn ${appState.saboteurMode === 'balanced' ? 'active' : ''}" data-sab-mode="balanced">⚖️ ${tr('sabModeBalanced')}</button>
         <button class="btn preset-btn ${appState.saboteurMode === 'chaos' ? 'active' : ''}" data-sab-mode="chaos">${tr('sabModeChaos')}</button>
@@ -670,11 +828,15 @@
       ${renderSaboteurModeSelector()}
 
       <div class="role-hint">
-        ${tr(cfg.exact ? 'roleDistributionExact' : 'roleDistributionHint', {
-          miners: cfg.miners,
-          saboteurs: cfg.saboteurs,
-          total: totalRoles,
-        })}
+        ${
+          appState.expansion === 's2'
+            ? tr('s2RoleHint')
+            : tr(cfg.exact ? 'roleDistributionExact' : 'roleDistributionHint', {
+                miners: cfg.miners,
+                saboteurs: cfg.saboteurs,
+                total: totalRoles,
+              })
+        }
       </div>
 
       <button class="btn btn-primary start-btn" data-action="start-local-game">
@@ -861,7 +1023,7 @@
       myTurn &&
       selectedCard &&
       selectedCard.type === 'path' &&
-      !E.isPlayerBroken(current)
+      E.canPlayerPlacePath(current)
         ? E.getValidPlacements(game.board, selectedCard, appState.rotated)
         : [];
 
@@ -870,7 +1032,7 @@
     // 1. Secret Role Panel
     let roleHtml = '';
     if (viewingHuman && viewingHuman.role) {
-      const isMiner = viewingHuman.role === 'miner';
+      const rInfo = getRoleInfo(viewingHuman.role);
       roleHtml = `
         <div class="role-card">
           <div class="role-card-header">
@@ -887,11 +1049,11 @@
                     ${SVG.renderDwarfPortraitSVG(viewingHuman.role, 48)}
                   </div>
                   <div>
-                    <div class="role-name ${isMiner ? 'miner' : 'saboteur'}">
-                      ${isMiner ? tr('roleMiner') : tr('roleSaboteur')}
+                    <div class="role-name" style="color:${rInfo.color};">
+                      ${escHtml(rInfo.name)}
                     </div>
                     <div class="role-desc">
-                      ${isMiner ? tr('roleMinerDesc') : tr('roleSaboteurDesc')}
+                      ${escHtml(rInfo.desc)}
                     </div>
                   </div>
                 </div>
@@ -910,13 +1072,29 @@
         let targetAttr = '';
 
         if (myTurn && selectedCard && selectedCard.type === 'action') {
-          if (selectedCard.subtype === 'break' && !p.broken[selectedCard.tool]) {
+          const st = selectedCard.subtype;
+          if (st === 'break' && !p.broken[selectedCard.tool]) {
             targetClass = 'targetable-break';
             targetAttr = `data-target-player="${p.id}"`;
-          } else if (
-            selectedCard.subtype === 'repair' &&
-            selectedCard.tools.some((tl) => p.broken[tl])
-          ) {
+          } else if (st === 'repair' && selectedCard.tools.some((tl) => p.broken[tl])) {
+            targetClass = 'targetable-repair';
+            targetAttr = `data-target-player="${p.id}"`;
+          } else if (st === 'trapped' && !p.trapped) {
+            targetClass = 'targetable-break';
+            targetAttr = `data-target-player="${p.id}"`;
+          } else if (st === 'free' && p.trapped) {
+            targetClass = 'targetable-repair';
+            targetAttr = `data-target-player="${p.id}"`;
+          } else if (st === 'inspect' && p.id !== current.id) {
+            targetClass = 'targetable-repair';
+            targetAttr = `data-target-player="${p.id}"`;
+          } else if (st === 'swap_hat') {
+            targetClass = 'targetable-break';
+            targetAttr = `data-target-player="${p.id}"`;
+          } else if (st === 'swap_hand' && p.id !== current.id) {
+            targetClass = 'targetable-break';
+            targetAttr = `data-target-player="${p.id}"`;
+          } else if (st === 'thief' && p.id === current.id && !p.hasThief) {
             targetClass = 'targetable-repair';
             targetAttr = `data-target-player="${p.id}"`;
           }
@@ -952,7 +1130,16 @@
                 <span class="gold-stat">🪙${p.gold}</span>
               </div>
             </div>
-            <div class="tools-row">${toolsHtml}</div>
+            <div class="tools-row">
+              ${toolsHtml}
+              ${p.trapped ? `<span class="tag tag-takeover" style="border-color:#ef4444;color:#fecaca;">${tr('trappedTag')}</span>` : ''}
+              ${p.hasThief ? `<span class="tag tag-you">${tr('thiefTag')}</span>` : ''}
+              ${
+                viewingHuman && viewingHuman.knownRoles && viewingHuman.knownRoles[p.id]
+                  ? `<span class="tag tag-ai">🕵️ ${escHtml(getRoleInfo(viewingHuman.knownRoles[p.id]).name)}</span>`
+                  : ''
+              }
+            </div>
           </div>
         `;
       })
@@ -1185,6 +1372,50 @@
       `;
     }
 
+    // 2b. Secret Inspection Result Modal (Saboteur 2)
+    if (appState.inspectModal) {
+      const rInfo = getRoleInfo(appState.inspectModal.targetRole);
+      html += `
+        <div class="overlay">
+          <div class="modal">
+            <h2>${tr('inspectTitle')}</h2>
+            <div class="map-result-box">
+              <div>${SVG.renderDwarfPortraitSVG(appState.inspectModal.targetRole, 78)}</div>
+              <strong style="color:${rInfo.color}; font-size:1.15rem;">
+                ${escHtml(tr('inspectBody', { target: appState.inspectModal.targetName, role: rInfo.name }))}
+              </strong>
+              <p style="margin:0;">${escHtml(rInfo.desc)}</p>
+            </div>
+            <div class="modal-actions">
+              <button class="btn btn-primary" data-action="close-inspect-modal">${tr('mapPeekClose')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2c. Swap Hat Notification Modal (Saboteur 2)
+    if (appState.swapHatModal) {
+      const rInfo = getRoleInfo(appState.swapHatModal.newRole);
+      html += `
+        <div class="overlay">
+          <div class="modal">
+            <h2>${tr('swapHatNoticeTitle')}</h2>
+            <div class="map-result-box">
+              <div>${SVG.renderDwarfPortraitSVG(appState.swapHatModal.newRole, 78)}</div>
+              <strong style="color:${rInfo.color}; font-size:1.15rem;">
+                ${escHtml(tr('swapHatNoticeBody', { role: rInfo.name }))}
+              </strong>
+              <p style="margin:0;">${escHtml(rInfo.desc)}</p>
+            </div>
+            <div class="modal-actions">
+              <button class="btn btn-primary" data-action="close-swaphat-modal">${tr('mapPeekClose')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     // 3. Dual Repair Choice Modal
     if (appState.repairChoiceModal) {
       const { tools } = appState.repairChoiceModal;
@@ -1213,19 +1444,28 @@
     // 4. Round End Modal
     if (appState.screen === 'game' && game && game.phase === 'round_end' && game.roundResult) {
       const res = game.roundResult;
-      const isMinerWin = res.winnerRole === 'miner';
+      const isSabWin = res.winnerRole === 'saboteur';
+      const roundHeadline =
+        res.winnerRole === 'blue'
+          ? tr('roundEndBlueWin')
+          : res.winnerRole === 'green'
+          ? tr('roundEndGreenWin')
+          : isSabWin
+          ? '💣 ' + tr('roundEndSaboteurWin')
+          : '🏆 ' + tr('roundEndMinerWin');
+
       const rows = game.players
         .map((p) => {
           const earned = res.earnings[p.id] || 0;
-          const isM = p.role === 'miner';
+          const rInfo = getRoleInfo(p.role);
           return `
             <div class="summary-row">
               <div style="display:flex; align-items:center; gap:9px;">
                 ${SVG.renderDwarfPortraitSVG(p.role, 32)}
                 <div>
                   <strong>${escHtml(p.name)}</strong>
-                  <div style="color:${isM ? '#facc15' : '#f87171'}; font-size:0.78rem; font-weight:700;">
-                    ${isM ? tr('roleMiner') : tr('roleSaboteur')}
+                  <div style="color:${rInfo.color}; font-size:0.78rem; font-weight:700;">
+                    ${escHtml(rInfo.name)} ${p.trapped ? '🔒' : ''} ${p.hasThief ? '🤏' : ''}
                   </div>
                 </div>
               </div>
@@ -1233,6 +1473,8 @@
                 ${
                   earned > 0
                     ? `<span style="color:#4ade80; font-weight:700; margin-right:10px;">${tr('goldEarned', { n: earned })}</span>`
+                    : earned < 0
+                    ? `<span style="color:#f87171; font-weight:700; margin-right:10px;">${earned} 🪙</span>`
                     : ''
                 }
                 <span style="color:#facc15; font-weight:700;">🪙 ${p.gold}</span>
@@ -1248,10 +1490,10 @@
       html += `
         <div class="overlay">
           <div class="modal">
-            <h2>${isMinerWin ? '🏆 ' + tr('roundEndMinerWin') : '💣 ' + tr('roundEndSaboteurWin')}</h2>
+            <h2>${roundHeadline}</h2>
             <p>
               ${
-                isMinerWin
+                !isSabWin
                   ? tr('roundEndSubMiner', { winner: res.winningPlayerName })
                   : tr('roundEndSubSaboteur')
               }
@@ -1520,7 +1762,7 @@
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest(
-      '[data-action], [data-lobby-tab], [data-preset], [data-sab-mode], [data-set-count], [data-toggle-ai], [data-remove-room-ai], [data-select-card], [data-place-spot], [data-target-player], [data-rockfall], [data-map-goal], [data-confirm-repair]'
+      '[data-action], [data-lobby-tab], [data-expansion], [data-preset], [data-sab-mode], [data-set-count], [data-toggle-ai], [data-remove-room-ai], [data-select-card], [data-place-spot], [data-target-player], [data-rockfall], [data-map-goal], [data-confirm-repair]'
     );
     if (!el) return;
 
@@ -1662,6 +1904,19 @@
       render();
       return;
     }
+    if (action === 'close-inspect-modal') {
+      appState.inspectModal = null;
+      if (!appState.onlineMode || appState.onlineRole === 'host') {
+        enterCurrentTurn(false);
+      }
+      render();
+      return;
+    }
+    if (action === 'close-swaphat-modal') {
+      appState.swapHatModal = null;
+      render();
+      return;
+    }
     if (action === 'cancel-repair-modal') {
       appState.repairChoiceModal = null;
       render();
@@ -1702,6 +1957,12 @@
     }
 
     // Local lobby controls
+    const exp = el.getAttribute('data-expansion');
+    if (exp) {
+      appState.expansion = exp;
+      render();
+      return;
+    }
     const preset = el.getAttribute('data-preset');
     if (preset) {
       applyPreset(preset);
@@ -1790,6 +2051,18 @@
           };
           render();
         }
+      } else if (card.subtype === 'trapped') {
+        dispatchHumanAction({ action: 'trapped', cardIndex: appState.selectedCardIndex, targetId });
+      } else if (card.subtype === 'free') {
+        dispatchHumanAction({ action: 'free', cardIndex: appState.selectedCardIndex, targetId });
+      } else if (card.subtype === 'inspect') {
+        dispatchHumanAction({ action: 'inspect', cardIndex: appState.selectedCardIndex, targetId });
+      } else if (card.subtype === 'swap_hat') {
+        dispatchHumanAction({ action: 'swap_hat', cardIndex: appState.selectedCardIndex, targetId });
+      } else if (card.subtype === 'swap_hand') {
+        dispatchHumanAction({ action: 'swap_hand', cardIndex: appState.selectedCardIndex, targetId });
+      } else if (card.subtype === 'thief') {
+        dispatchHumanAction({ action: 'thief', cardIndex: appState.selectedCardIndex });
       }
       return;
     }

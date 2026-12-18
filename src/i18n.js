@@ -113,10 +113,28 @@ window.SABOTEUR_I18N = {
         <li><b>地圖（Map）</b>：秘密偷睇其中一張未翻開嘅終點牌，睇下係真金定石頭。</li>
         <li><b>暗中棄牌</b>：唔想出牌或無牌可出時，暗中棄掉一張手牌。</li>
       </ul>
-      <h4>💰 計分規則</h4>
+      <h4>💰 經典版計分規則</h4>
       <ul>
         <li><b>好矮人贏</b>：抽出等同玩家人數嘅金塊牌，由鋪出最後一格路嘅好矮人開始依序分派畀所有好矮人。</li>
         <li><b>壞矮人贏</b>：1 個壞人獨得 4 金；2–3 個壞人每人得 3 金；4 個壞人每人得 2 金。</li>
+      </ul>
+      <h4>💎 擴充版（Saboteur 2）全新角色</h4>
+      <ul>
+        <li><b>🔵 藍隊礦工 / 🟢 綠隊礦工</b>：好人分成兩隊！若通往金塊嘅路有對應顏色嘅門，只有該隊可通過並勝出；無門阻擋則由掘通金塊嘅隊伍（或兩隊齊分）勝出。</li>
+        <li><b>👔 老闆（The Boss）</b>：無論藍隊定綠隊贏都有金分（少 1 金）。</li>
+        <li><b>💰 奸商（Profiteer）</b>：無論好人定壞人贏都有金分（少 2 金）。</li>
+        <li><b>💎 地質學家（Geologist）</b>：唔理輸贏！完局時場上每有 1 粒水晶礦道即賺 1 金。</li>
+      </ul>
+      <h4>🛤️ 擴充版新礦道與功能牌</h4>
+      <ul>
+        <li><b>🚪 藍門 / 綠門</b>：只有對應顏色礦工（及老闆）可以穿過。</li>
+        <li><b>🪜 梯子</b>：可直接作為「新起點」，即使原本主路被炸斷仍可繼續挖掘。</li>
+        <li><b>🌉 雙層立交橋</b>：南北與東西分層交錯，互不互通。</li>
+        <li><b>🔒 坐監 / 🔓 釋放</b>：坐監期間無法鋪路，且完局<b>無份分金</b>，需等釋放牌解救。</li>
+        <li><b>🕵️ 檢查身分</b>：秘密偷睇另一位玩家嘅角色牌。</li>
+        <li><b>🎩 換帽</b>：強制任意一位玩家棄掉原本角色、即場抽新身分。</li>
+        <li><b>🔄 交換手牌</b>：同另一位玩家成手牌對調。</li>
+        <li><b>🤏 偷金賊</b>：放到自己面前，完局時自動偷取全場最多金嘅對手 1 粒金塊！</li>
       </ul>
     `,
     closeBtn: '關閉',
@@ -158,6 +176,54 @@ window.SABOTEUR_I18N = {
     logPlayerDisconnectedAI: '{player} 已斷線，暫由 AI 接管！',
     logPlayerReconnected: '{player} 已重新連線，接管返原本座位！',
     onlineReconnectHint: '（如中途斷線，輸入同一個房間碼同暱稱即可重連並取回 AI 接管嘅座位）',
+    // Saboteur 2 Expansion
+    expClassic: '⛏️ 經典版 (Saboteur 1)',
+    expS2: '💎 擴充版 (Saboteur 2 全套)',
+    roleBlueMiner: '藍隊礦工',
+    roleBlueMinerDesc: '連通金塊並避免被綠門阻擋即勝！',
+    roleGreenMiner: '綠隊礦工',
+    roleGreenMinerDesc: '連通金塊並避免被藍門阻擋即勝！',
+    roleBoss: '老闆',
+    roleBossDesc: '藍隊或綠隊贏你都有份分金（少 1 金）！',
+    roleProfiteer: '奸商',
+    roleProfiteerDesc: '無論好人定壞人贏你都有金分（少 2 金）！',
+    roleGeologist: '地質學家',
+    roleGeologistDesc: '唔理輸贏！場上每有 1 粒水晶你就賺 1 金！',
+    cardDoorBlue: '藍門礦道',
+    cardDoorGreen: '綠門礦道',
+    cardLadder: '梯子礦道',
+    cardBridge: '立交橋',
+    cardCrystal: '水晶礦道',
+    cardTrapped: '坐監（困住）',
+    cardFree: '釋放',
+    cardInspect: '檢查身分',
+    cardSwapHat: '換帽（換身分）',
+    cardSwapHand: '交換手牌',
+    cardThief: '偷金賊',
+    trappedTag: '🔒 坐監中',
+    thiefTag: '🤏 偷金賊',
+    trappedWarning: '你被困住（坐監）！無法鋪路且完局無份分金，請等待「釋放」或出功能牌／棄牌。',
+    hintSelectTrapped: '點擊左方玩家清單中，未坐監嘅目標玩家將佢困住！',
+    hintSelectFree: '點擊左方坐監中嘅玩家將佢釋放（可選自己）！',
+    hintSelectInspect: '點擊左方另一位玩家，秘密偷睇佢嘅身分牌！',
+    hintSelectSwapHat: '點擊左方任意一位玩家（包括自己），強制佢抽張新身分牌！',
+    hintSelectSwapHand: '點擊左方另一位玩家，同佢成手牌對調！',
+    hintPlayThief: '點擊左方「你自己」將偷金賊牌放到面前（完局偷取 1 金）！',
+    inspectTitle: '🕵️ 秘密身分調查結果',
+    inspectBody: '{target} 的秘密身分係：【{role}】！',
+    swapHatNoticeTitle: '🎩 你被換帽啦！',
+    swapHatNoticeBody: '你嘅新秘密身分變成：【{role}】！',
+    logTrapped: '{player} 將 {target} 困住（坐監）！',
+    logFree: '{player} 釋放咗 {target}！',
+    logInspect: '{player} 秘密檢查咗 {target} 嘅身分牌！',
+    logSwapHat: '{player} 強制 {target} 換咗頂新帽（更換秘密身分）！',
+    logSwapHand: '{player} 同 {target} 交換咗全手牌！',
+    logThiefPlay: '{player} 喺面前放低咗【偷金賊】牌！',
+    logThiefSteal: '🤏 {thief} 喺完局時偷走咗 {victim} 1 粒金塊！',
+    logGeologistBonus: '💎 場上共有 {crystals} 粒水晶，地質學家獲得獎勵！',
+    roundEndBlueWin: '🔵 藍隊礦工勝利！成功掘到真金塊！',
+    roundEndGreenWin: '🟢 綠隊礦工勝利！成功掘到真金塊！',
+    s2RoleHint: 'Saboteur 2：藍/綠礦工、老闆、奸商、地質學家、壞矮人＋門/梯/橋/水晶與 6 種新功能牌！',
   },
   en: {
     appTitle: 'SABOTEUR',
@@ -273,10 +339,28 @@ window.SABOTEUR_I18N = {
         <li><b>Map</b>: Secretly inspect one unrevealed Goal card.</li>
         <li><b>Discard</b>: Discard 1 card face-down to pass.</li>
       </ul>
-      <h4>💰 Scoring</h4>
+      <h4>💰 Classic Scoring</h4>
       <ul>
         <li><b>Miners Win</b>: Gold nugget cards equal to player count are distributed among Gold Miners starting from the winning digger.</li>
         <li><b>Saboteurs Win</b>: 1 Saboteur gets 4 Gold; 2–3 get 3 Gold each; 4 get 2 Gold each.</li>
+      </ul>
+      <h4>💎 Expansion (Saboteur 2) New Roles</h4>
+      <ul>
+        <li><b>🔵 Blue / 🟢 Green Miners</b>: Miners split into two teams! Only the team whose color is not blocked by an enemy Door wins the Gold.</li>
+        <li><b>👔 The Boss</b>: Wins whenever Blue OR Green wins (-1 Gold).</li>
+        <li><b>💰 Profiteer</b>: Wins no matter who wins (-2 Gold).</li>
+        <li><b>💎 Geologist</b>: Ignores win/loss — earns 1 Gold per Crystal tile on the board at round end!</li>
+      </ul>
+      <h4>🛤️ Saboteur 2 Special Tiles & Actions</h4>
+      <ul>
+        <li><b>🚪 Blue / Green Doors</b>: Only matching-color Miners (and Boss) can pass through.</li>
+        <li><b>🪜 Ladder</b>: Acts as an extra Start point even if the main tunnel is blasted!</li>
+        <li><b>🌉 Bridge</b>: Overpass where N–S and E–W cross without connecting.</li>
+        <li><b>🔒 Trapped / 🔓 Free at Last</b>: Trapped players cannot place paths and receive <b>0 Gold</b> at round end until Freed.</li>
+        <li><b>🕵️ Inspection</b>: Secretly view another player's role card.</li>
+        <li><b>🎩 Swap Hats</b>: Force any player (including yourself) to draw a new secret role.</li>
+        <li><b>🔄 Swap Hands</b>: Trade your entire hand with another player.</li>
+        <li><b>🤏 Thief</b>: Place in front of yourself to steal 1 Gold from the richest opponent at round end!</li>
       </ul>
     `,
     closeBtn: 'Close',
@@ -318,6 +402,54 @@ window.SABOTEUR_I18N = {
     logPlayerDisconnectedAI: '{player} disconnected — AI is temporarily taking over!',
     logPlayerReconnected: '{player} reconnected and reclaimed their seat from AI!',
     onlineReconnectHint: '(If you disconnect mid-game, rejoin with the same Room Code & Nickname to reclaim your seat from AI!)',
+    // Saboteur 2 Expansion
+    expClassic: '⛏️ Classic (Saboteur 1)',
+    expS2: '💎 Expansion (Saboteur 2 Full)',
+    roleBlueMiner: 'Blue Miner',
+    roleBlueMinerDesc: 'Reach Gold without being blocked by a Green Door!',
+    roleGreenMiner: 'Green Miner',
+    roleGreenMinerDesc: 'Reach Gold without being blocked by a Blue Door!',
+    roleBoss: 'The Boss',
+    roleBossDesc: 'Wins whenever Blue OR Green wins (-1 Gold)!',
+    roleProfiteer: 'Profiteer',
+    roleProfiteerDesc: 'Wins no matter who wins (-2 Gold)!',
+    roleGeologist: 'Geologist',
+    roleGeologistDesc: 'Ignores win/loss — earns 1 Gold per Crystal on board!',
+    cardDoorBlue: 'Blue Door',
+    cardDoorGreen: 'Green Door',
+    cardLadder: 'Ladder Path',
+    cardBridge: 'Bridge',
+    cardCrystal: 'Crystal Path',
+    cardTrapped: 'Trapped!',
+    cardFree: 'Free at Last',
+    cardInspect: 'Inspection',
+    cardSwapHat: 'Swap Hats',
+    cardSwapHand: 'Swap Hands',
+    cardThief: 'Thief',
+    trappedTag: '🔒 Trapped',
+    thiefTag: '🤏 Thief',
+    trappedWarning: 'You are Trapped! You cannot place paths and get 0 Gold at round end until Freed.',
+    hintSelectTrapped: 'Click a player on the left who is not Trapped to lock them up!',
+    hintSelectFree: 'Click a Trapped player on the left to free them (including yourself)!',
+    hintSelectInspect: 'Click another player on the left to secretly inspect their Role!',
+    hintSelectSwapHat: 'Click any player on the left (including yourself) to force a new secret Role!',
+    hintSelectSwapHand: 'Click another player on the left to swap entire hands with them!',
+    hintPlayThief: 'Click YOURSELF on the left to place Thief in front of you (steals 1 Gold at round end)!',
+    inspectTitle: '🕵️ Secret Inspection Result',
+    inspectBody: "{target}'s secret role is: [{role}]!",
+    swapHatNoticeTitle: '🎩 Your Hat Was Swapped!',
+    swapHatNoticeBody: 'Your new secret role is now: [{role}]!',
+    logTrapped: '{player} trapped {target} in the mine!',
+    logFree: '{player} freed {target}!',
+    logInspect: "{player} secretly inspected {target}'s role!",
+    logSwapHat: '{player} forced {target} to Swap Hats (new secret role)!',
+    logSwapHand: '{player} swapped entire hands with {target}!',
+    logThiefPlay: '{player} placed a Thief card in front of them!',
+    logThiefSteal: '🤏 {thief} stole 1 Gold from {victim} at round end!',
+    logGeologistBonus: '💎 {crystals} Crystals on the board — Geologist collects bonus Gold!',
+    roundEndBlueWin: '🔵 Blue Miners Win! The Gold is Found!',
+    roundEndGreenWin: '🟢 Green Miners Win! The Gold is Found!',
+    s2RoleHint: 'Saboteur 2: Blue/Green Miners, Boss, Profiteer, Geologist, Saboteurs + Doors, Ladders, Bridges, Crystals & 6 New Actions!',
   },
 };
 

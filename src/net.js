@@ -38,7 +38,10 @@
         hand: isMe ? p.hand : [],
         handCount: p.hand.length,
         broken: { ...p.broken },
+        trapped: !!p.trapped,
+        hasThief: !!p.hasThief,
         knownGoals: isMe ? { ...p.knownGoals } : {},
+        knownRoles: isMe ? { ...p.knownRoles } : {},
       };
     });
 
@@ -63,6 +66,7 @@
     return {
       round: game.round,
       maxRounds: game.maxRounds,
+      expansion: game.expansion || 'classic',
       players: safePlayers,
       deckCount: game.deck.length,
       discardCount: game.discardCount,
@@ -387,6 +391,20 @@
       }
     }
 
+    sendInspectResultToGuest(peerId, targetName, targetRole) {
+      const conn = this.conns.get(peerId);
+      if (conn && conn.open) {
+        conn.send({ type: 'inspect_result', targetName, targetRole });
+      }
+    }
+
+    sendSwapHatNoticeToGuest(peerId, newRole) {
+      const conn = this.conns.get(peerId);
+      if (conn && conn.open) {
+        conn.send({ type: 'swap_hat_notice', newRole });
+      }
+    }
+
     // ==================== GUEST SIDE ====================
     joinRoom(rawCode, guestName) {
       this.disconnect();
@@ -475,6 +493,12 @@
           }
           if (msg.type === 'map_result') {
             this.emit('mapResult', msg.goalType, msg.posKey);
+          }
+          if (msg.type === 'inspect_result') {
+            this.emit('inspectResult', msg.targetName, msg.targetRole);
+          }
+          if (msg.type === 'swap_hat_notice') {
+            this.emit('swapHatNotice', msg.newRole);
           }
         });
 
