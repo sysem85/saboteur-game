@@ -46,16 +46,19 @@
     mapPeekModal: null, // { goalType, posKey, viewerId }
     repairChoiceModal: null, // { cardIndex, targetId, tools }
     showRules: false,
+    showLogModal: false,
     aiTimer: null,
     // Board pan & zoom
-    zoom: 0.92,
-    panX: -4 * CELL_SIZE,
+    zoom: window.innerWidth <= 768 ? 0.56 : 0.92,
+    panX: -4 * CELL_SIZE * (window.innerWidth <= 768 ? 0.56 : 0.92),
     panY: 0,
     isDragging: false,
     dragStartX: 0,
     dragStartY: 0,
     dragOriginPanX: 0,
     dragOriginPanY: 0,
+    pinchStartDist: 0,
+    pinchStartZoom: 0.92,
   };
 
   function tr(key, vars) {
@@ -106,8 +109,9 @@
   }
 
   function resetBoardCamera() {
-    appState.zoom = 0.92;
-    appState.panX = -4 * CELL_SIZE;
+    const isMobile = window.innerWidth <= 768;
+    appState.zoom = isMobile ? 0.56 : 0.92;
+    appState.panX = -4 * CELL_SIZE * appState.zoom;
     appState.panY = 0;
   }
 
@@ -938,6 +942,11 @@
           <div class="roster-list">${rosterHtml}</div>
         </aside>
 
+        <div class="mobile-hint-bar ${hint.warn ? 'warn' : ''}">
+          <span style="flex:1; line-height:1.3;">${escHtml(hint.text)}</span>
+          <button class="btn btn-sm" data-action="toggle-log-modal" style="flex-shrink:0;">📜 ${tr('logTitle')}</button>
+        </div>
+
         <section class="board-viewport" id="boardViewport">
           <div class="turn-banner">
             ${
@@ -1191,6 +1200,28 @@
       `;
     }
 
+    // 7. Mobile Activity Log Modal
+    if (appState.showLogModal && game) {
+      const logsHtml = game.logs
+        .slice(0, 40)
+        .map(
+          (entry) =>
+            `<div class="log-item tone-${entry.tone || 'normal'}">${escHtml(formatLog(entry))}</div>`
+        )
+        .join('');
+      html += `
+        <div class="overlay" data-action="close-log-bg">
+          <div class="modal">
+            <h2>📜 ${tr('logTitle')}</h2>
+            <div class="log-list" style="max-height:55vh;">${logsHtml}</div>
+            <div class="modal-actions">
+              <button class="btn btn-primary" data-action="toggle-log-modal">${tr('closeBtn')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     return html;
   }
 
@@ -1205,6 +1236,19 @@
   }
 
   // ==================== EVENTS ====================
+  function applyBoardTransform() {
+    const canvas = document.getElementById('boardCanvas');
+    if (canvas) {
+      canvas.style.transform = `translate(${appState.panX}px, ${appState.panY}px) scale(${appState.zoom})`;
+    }
+  }
+
+  function touchDist(t1, t2) {
+    const dx = t1.clientX - t2.clientX;
+    const dy = t1.clientY - t2.clientY;
+    return Math.hypot(dx, dy);
+  }
+
   function bindBoardPanEvents() {
     const vp = document.getElementById('boardViewport');
     if (!vp) return;
@@ -1225,14 +1269,58 @@
       (e) => {
         e.preventDefault();
         const delta = e.deltaY < 0 ? 0.08 : -0.08;
-        appState.zoom = Math.max(0.45, Math.min(1.5, appState.zoom + delta));
-        const canvas = document.getElementById('boardCanvas');
-        if (canvas) {
-          canvas.style.transform = `translate(${appState.panX}px, ${appState.panY}px) scale(${appState.zoom})`;
+        appState.zoom = Math.max(0.35, Math.min(1.5, appState.zoom + delta));
+        applyBoardTransform();
+      },
+      { passive: false }
+    );
+
+    // Touch pan (1 finger) & pinch-to-zoom (2 fingers)
+    vp.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.target.closest('.board-controls')) return;
+        if (e.touches.length === 1) {
+          if (e.target.closest('.board-cell.valid-spot, .board-cell.rockfall-target, .board-cell.map-target')) {
+            return;
+          }
+          appState.isDragging = true;
+          appState.dragStartX = e.touches[0].clientX;
+          appState.dragStartY = e.touches[0].clientY;
+          appState.dragOriginPanX = appState.panX;
+          appState.dragOriginPanY = appState.panY;
+        } else if (e.touches.length === 2) {
+          appState.isDragging = false;
+          appState.pinchStartDist = touchDist(e.touches[0], e.touches[1]);
+          appState.pinchStartZoom = appState.zoom;
+        }
+      },
+      { passive: true }
+    );
+
+    vp.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length === 1 && appState.isDragging) {
+          e.preventDefault();
+          appState.panX = appState.dragOriginPanX + (e.touches[0].clientX - appState.dragStartX);
+          appState.panY = appState.dragOriginPanY + (e.touches[0].clientY - appState.dragStartY);
+          applyBoardTransform();
+        } else if (e.touches.length === 2 && appState.pinchStartDist > 0) {
+          e.preventDefault();
+          const curDist = touchDist(e.touches[0], e.touches[1]);
+          const scaleRatio = curDist / appState.pinchStartDist;
+          appState.zoom = Math.max(0.35, Math.min(1.5, appState.pinchStartZoom * scaleRatio));
+          applyBoardTransform();
         }
       },
       { passive: false }
     );
+
+    vp.addEventListener('touchend', () => {
+      appState.isDragging = false;
+      appState.pinchStartDist = 0;
+    });
   }
 
   window.addEventListener('mousemove', (e) => {
@@ -1326,6 +1414,18 @@
     if (action === 'close-rules-bg') {
       if (e.target === el) {
         appState.showRules = false;
+        render();
+      }
+      return;
+    }
+    if (action === 'toggle-log-modal') {
+      appState.showLogModal = !appState.showLogModal;
+      render();
+      return;
+    }
+    if (action === 'close-log-bg') {
+      if (e.target === el) {
+        appState.showLogModal = false;
         render();
       }
       return;

@@ -33,6 +33,7 @@ body {
 
 #app {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -709,6 +710,7 @@ body {
     repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 1px, transparent 1px 37px);
   cursor: grab;
   user-select: none;
+  touch-action: none;
 }
 
 .board-viewport:active {
@@ -1129,12 +1131,246 @@ body {
   margin-top: 16px;
 }
 
+.mobile-hint-bar {
+  display: none;
+}
+
 @media (max-width: 980px) {
   .game-shell {
-    grid-template-columns: 210px 1fr;
+    grid-template-columns: 200px 1fr;
     grid-template-rows: 1fr 180px;
   }
   .right-panel {
     display: none;
+  }
+  .mobile-hint-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    background: rgba(27, 23, 20, 0.96);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 0.78rem;
+    color: #fde68a;
+  }
+  .mobile-hint-bar.warn {
+    background: rgba(127, 29, 29, 0.45);
+    color: #fecaca;
+  }
+}
+
+@media (max-width: 768px) {
+  .top-bar {
+    height: 46px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .brand-logo {
+    width: 26px;
+    height: 26px;
+    font-size: 0.85rem;
+  }
+  .brand-title {
+    display: none;
+  }
+  .top-status {
+    gap: 6px;
+    font-size: 0.74rem;
+  }
+  .pill {
+    padding: 3px 8px;
+    gap: 4px;
+  }
+  .top-actions {
+    gap: 4px;
+  }
+  .top-actions .btn-sm {
+    padding: 5px 8px;
+    font-size: 0.74rem;
+  }
+
+  /* Lobby mobile */
+  .lobby-wrap {
+    padding: 12px;
+    align-items: flex-start;
+  }
+  .lobby-card {
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+  .lobby-header h1 {
+    font-size: 1.45rem;
+  }
+  .mode-tabs {
+    grid-template-columns: 1fr;
+  }
+  .preset-row {
+    grid-template-columns: 1fr;
+  }
+  .join-row {
+    flex-direction: column;
+  }
+  .room-code-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Full-screen Mobile Game Layout */
+  .game-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Left panel becomes compact horizontal strip at top */
+  .left-panel {
+    grid-column: auto;
+    grid-row: auto;
+    flex-direction: row;
+    align-items: stretch;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 6px 8px;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-shrink: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .role-card {
+    min-width: 148px;
+    max-width: 165px;
+    padding: 6px 8px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .role-card-header {
+    margin-bottom: 4px;
+    font-size: 0.68rem;
+  }
+  .role-card-header .btn-sm {
+    padding: 2px 6px;
+    font-size: 0.66rem;
+  }
+  .role-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+  .role-icon svg {
+    width: 32px;
+    height: 32px;
+  }
+  .role-name {
+    font-size: 0.84rem;
+  }
+  .role-desc {
+    display: none;
+  }
+  .role-hidden-box {
+    padding: 5px;
+    font-size: 0.72rem;
+  }
+
+  .roster-list {
+    flex-direction: row;
+    gap: 6px;
+    align-items: stretch;
+  }
+  .player-tile {
+    min-width: 118px;
+    padding: 6px 8px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .player-tile-top {
+    margin-bottom: 4px;
+    gap: 4px;
+  }
+  .player-name-wrap {
+    font-size: 0.78rem;
+  }
+  .player-stats {
+    font-size: 0.7rem;
+    gap: 4px;
+  }
+  .tool-slot {
+    width: 24px;
+    height: 22px;
+  }
+
+  /* Board takes all remaining center space */
+  .board-viewport {
+    flex: 1;
+    min-height: 0;
+  }
+  .turn-banner {
+    top: 8px;
+    padding: 4px 12px;
+    font-size: 0.76rem;
+    max-width: 90%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .board-controls {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  /* Bottom Hand Dock */
+  .hand-dock {
+    padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .hand-toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hand-title {
+    display: none;
+  }
+  .hand-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .hand-actions .btn-sm {
+    flex: 1;
+    padding: 7px 6px;
+    font-size: 0.76rem;
+  }
+  .hand-cards {
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 8px 4px 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .hand-card {
+    width: 82px;
+    height: 110px;
+    padding: 5px;
+  }
+  .hand-card-art,
+  .action-art {
+    width: 66px;
+    height: 66px;
+  }
+  .hand-card-label {
+    font-size: 0.66rem;
+  }
+  .hand-card.selected {
+    transform: translateY(-8px) scale(1.03);
+  }
+
+  .modal {
+    padding: 18px 16px;
   }
 }
