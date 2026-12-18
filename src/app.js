@@ -1,0 +1,1587 @@
+// Saboteur Web Game — UI Controller (Local Mode + Online WebRTC Mode)
+(function () {
+  const E = window.SaboteurEngine;
+  const AI = window.SaboteurAI;
+  const SVG = window.SaboteurSVG;
+  const NET = window.SaboteurNet;
+
+  const CELL_SIZE = 74;
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialRoomParam = (urlParams.get('room') || '').trim().toUpperCase();
+
+  const appState = {
+    lang: 'zh',
+    screen: 'lobby', // 'lobby' | 'game'
+    lobbyTab: initialRoomParam ? 'online' : 'local', // 'local' | 'online'
+    preset: 'solo', // 'solo' | 'passplay' | 'mixed'
+    playerCount: 5,
+    lobbyPlayers: [
+      { name: '你', isAI: false },
+      { name: '礦工阿明', isAI: true },
+      { name: '老陳', isAI: true },
+      { name: '阿美', isAI: true },
+      { name: '大舊衰', isAI: true },
+      { name: '鬍鬚張', isAI: true },
+      { name: '小強', isAI: true },
+    ],
+    // Online state
+    onlineMode: false, // true when playing an online match
+    onlineRole: null, // 'host' | 'guest' | null
+    onlineStatus: 'idle', // 'idle' | 'connecting' | 'room'
+    onlineName: '矮人玩家',
+    onlineJoinCode: initialRoomParam,
+    onlineRoomCode: '',
+    onlineRoomPlayers: [],
+    onlineError: null, // { key, vars }
+    copiedNotice: '',
+    myOnlinePlayerId: 0,
+    // Game state (local full state OR guest sanitized state)
+    game: null,
+    // Turn UI state
+    selectedCardIndex: null,
+    rotated: false,
+    roleVisible: true,
+    passCurtainForPlayerId: null,
+    mapPeekModal: null, // { goalType, posKey, viewerId }
+    repairChoiceModal: null, // { cardIndex, targetId, tools }
+    showRules: false,
+    aiTimer: null,
+    // Board pan & zoom
+    zoom: 0.92,
+    panX: -4 * CELL_SIZE,
+    panY: 0,
+    isDragging: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragOriginPanX: 0,
+    dragOriginPanY: 0,
+  };
+
+  function tr(key, vars) {
+    return window.t(appState.lang, key, vars);
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  }
+
+  function toolName(tool) {
+    if (tool === 'lamp') return tr('toolLamp');
+    if (tool === 'pickaxe') return tr('toolPickaxe');
+    if (tool === 'cart') return tr('toolCart');
+    return tool;
+  }
+
+  function countHumans(game) {
+    return game.players.filter((p) => !p.isAI).length;
+  }
+
+  function getViewingHuman(game) {
+    if (appState.onlineMode) {
+      return game.players[appState.myOnlinePlayerId] || null;
+    }
+    if (appState.mapPeekModal && appState.mapPeekModal.viewerId !== undefined) {
+      return game.players[appState.mapPeekModal.viewerId] || null;
+    }
+    const current = game.players[game.currentPlayerIndex];
+    if (!current.isAI) return current;
+    if (countHumans(game) === 1) {
+      return game.players.find((p) => !p.isAI) || null;
+    }
+    return null;
+  }
+
+  function isMyActiveTurn(game) {
+    if (!game || game.phase !== 'playing') return false;
+    if (appState.onlineMode) {
+      return game.currentPlayerIndex === appState.myOnlinePlayerId;
+    }
+    const current = game.players[game.currentPlayerIndex];
+    return !current.isAI && appState.passCurtainForPlayerId === null;
+  }
+
+  function resetBoardCamera() {
+    appState.zoom = 0.92;
+    appState.panX = -4 * CELL_SIZE;
+    appState.panY = 0;
+  }
+
+  function clearAITimer() {
+    if (appState.aiTimer) {
+      clearTimeout(appState.aiTimer);
+      appState.aiTimer = null;
+    }
+  }
+
+  // ==================== NETWORKING CALLBACKS ====================
+  NET.on({
+    roomReady: ({ role, roomCode, roomPlayers }) => {
+      appState.onlineRole = role;
+      appState.onlineRoomCode = roomCode;
+      appState.onlineRoomPlayers = roomPlayers.slice();
+      appState.onlineStatus = 'room';
+      appState.onlineError = null;
+      appState.myOnlinePlayerId = NET.myPlayerId;
+      render();
+    },
+    lobbyUpdate: (roomPlayers) => {
+      appState.onlineRoomPlayers = roomPlayers.slice();
+      appState.myOnlinePlayerId = NET.myPlayerId;
+      render();
+    },
+    error: (errKey, vars = {}) => {
+      clearAITimer();
+      appState.onlineStatus = 'idle';
+      appState.onlineRole = null;
+      appState.onlineMode = false;
+      appState.screen = 'lobby';
+      appState.lobbyTab = 'online';
+      appState.onlineError = { key: errKey, vars };
+      render();
+    },
+    stateSync: (sanitizedState) => {
+      // Guest receives synced state from Host
+      const wasLobby = appState.screen !== 'game';
+      appState.onlineMode = true;
+      appState.screen = 'game';
+      appState.game = sanitizedState;
+      appState.myOnlinePlayerId = sanitizedState.myPlayerId;
+      appState.selectedCardIndex = null;
+      appState.rotated = false;
+      appState.passCurtainForPlayerId = null;
+      if (wasLobby) {
+        appState.roleVisible = true;
+        resetBoardCamera();
+      }
+      render();
+    },
+    mapResult: (goalType, posKey) => {
+      appState.mapPeekModal = { goalType, posKey, viewerId: appState.myOnlinePlayerId };
+      render();
+    },
+    guestAction: (senderId, payload, conn) => {
+      // Host validates and executes Guest's move
+      if (appState.onlineRole !== 'host' || !appState.game || appState.game.phase !== 'playing') return;
+      if (appState.game.currentPlayerIndex !== senderId) return;
+
+      const game = appState.game;
+      let res = { ok: false };
+
+      if (payload.action === 'path') {
+        res = E.playPathCard(game, senderId, payload.cardIndex, payload.x, payload.y, payload.rotated);
+      } else if (payload.action === 'break') {
+        res = E.playBreakCard(game, senderId, payload.cardIndex, payload.targetId);
+      } else if (payload.action === 'repair') {
+        res = E.playRepairCard(game, senderId, payload.cardIndex, payload.targetId, payload.tool);
+      } else if (payload.action === 'rockfall') {
+        res = E.playRockfallCard(game, senderId, payload.cardIndex, payload.x, payload.y);
+      } else if (payload.action === 'map') {
+        res = E.playMapCard(game, senderId, payload.cardIndex, payload.x, payload.y);
+        if (res.ok) {
+          NET.sendMapResultToGuest(conn.peer, res.goalType, res.posKey);
+        }
+      } else if (payload.action === 'discard') {
+        res = E.discardCard(game, senderId, payload.cardIndex);
+      }
+
+      if (res.ok) {
+        NET.broadcastGameState(game);
+        enterCurrentTurn(false);
+        render();
+      }
+    },
+    guestDroppedInMatch: (playerId) => {
+      if (appState.onlineRole !== 'host' || !appState.game) return;
+      const p = appState.game.players[playerId];
+      if (p) {
+        p.isAI = true;
+        NET.broadcastGameState(appState.game);
+        if (appState.game.currentPlayerIndex === playerId) {
+          enterCurrentTurn(false);
+        }
+        render();
+      }
+    },
+  });
+
+  // ==================== GAME FLOW ====================
+  function applyPreset(preset) {
+    appState.preset = preset;
+    if (preset === 'solo') {
+      appState.playerCount = 5;
+      appState.lobbyPlayers[0] = { name: appState.lang === 'zh' ? '你' : 'You', isAI: false };
+      for (let i = 1; i < 7; i++) appState.lobbyPlayers[i].isAI = true;
+    } else if (preset === 'passplay') {
+      appState.playerCount = 4;
+      for (let i = 0; i < 7; i++) {
+        appState.lobbyPlayers[i] = {
+          name: appState.lang === 'zh' ? `玩家 ${i + 1}` : `Player ${i + 1}`,
+          isAI: false,
+        };
+      }
+    } else if (preset === 'mixed') {
+      appState.playerCount = 5;
+      appState.lobbyPlayers[0] = { name: appState.lang === 'zh' ? '玩家 1' : 'Player 1', isAI: false };
+      appState.lobbyPlayers[1] = { name: appState.lang === 'zh' ? '玩家 2' : 'Player 2', isAI: false };
+      for (let i = 2; i < 7; i++) appState.lobbyPlayers[i].isAI = true;
+    }
+    render();
+  }
+
+  function startLocalGame() {
+    clearAITimer();
+    NET.disconnect();
+    appState.onlineMode = false;
+    appState.onlineRole = null;
+    appState.onlineStatus = 'idle';
+
+    const configs = appState.lobbyPlayers.slice(0, appState.playerCount);
+    appState.game = E.createGame(configs);
+    appState.screen = 'game';
+    appState.selectedCardIndex = null;
+    appState.rotated = false;
+    appState.mapPeekModal = null;
+    appState.repairChoiceModal = null;
+    resetBoardCamera();
+
+    const multiHuman = countHumans(appState.game) > 1;
+    appState.roleVisible = !multiHuman;
+    enterCurrentTurn(true);
+    render();
+  }
+
+  function startOnlineMatchAsHost() {
+    if (appState.onlineRole !== 'host' || appState.onlineRoomPlayers.length < 3) return;
+    clearAITimer();
+    appState.onlineMode = true;
+    appState.myOnlinePlayerId = 0;
+    appState.game = E.createGame(appState.onlineRoomPlayers);
+    appState.screen = 'game';
+    appState.selectedCardIndex = null;
+    appState.rotated = false;
+    appState.mapPeekModal = null;
+    appState.repairChoiceModal = null;
+    appState.passCurtainForPlayerId = null;
+    appState.roleVisible = true;
+    resetBoardCamera();
+
+    NET.broadcastGameState(appState.game);
+    enterCurrentTurn(true);
+    render();
+  }
+
+  function enterCurrentTurn(isRoundStart = false) {
+    clearAITimer();
+    const game = appState.game;
+    if (!game || game.phase !== 'playing') return;
+
+    appState.selectedCardIndex = null;
+    appState.rotated = false;
+
+    // Guest never runs AI or local Pass & Play curtains
+    if (appState.onlineMode && appState.onlineRole === 'guest') return;
+
+    const current = game.players[game.currentPlayerIndex];
+
+    if (current.isAI) {
+      appState.passCurtainForPlayerId = null;
+      appState.aiTimer = setTimeout(() => {
+        runAITurn();
+      }, isRoundStart ? 750 : 650);
+      return;
+    }
+
+    if (appState.onlineMode) {
+      // Online host: no pass curtain needed (everyone has their own screen!)
+      appState.passCurtainForPlayerId = null;
+      return;
+    }
+
+    // Local mode: show Pass & Play curtain if 2+ human players
+    const multiHuman = countHumans(game) > 1;
+    if (multiHuman) {
+      appState.passCurtainForPlayerId = current.id;
+      appState.roleVisible = false;
+    } else {
+      appState.passCurtainForPlayerId = null;
+    }
+  }
+
+  function runAITurn() {
+    const game = appState.game;
+    if (!game || game.phase !== 'playing') return;
+    if (appState.onlineMode && appState.onlineRole === 'guest') return;
+
+    const current = game.players[game.currentPlayerIndex];
+    if (!current || !current.isAI) return;
+
+    const move = AI.chooseAIMove(game, current.id);
+    if (!move) {
+      E.discardCard(game, current.id, 0);
+    } else if (move.action === 'path') {
+      E.playPathCard(game, current.id, move.cardIndex, move.x, move.y, move.rotated);
+    } else if (move.action === 'break') {
+      E.playBreakCard(game, current.id, move.cardIndex, move.targetId);
+    } else if (move.action === 'repair') {
+      E.playRepairCard(game, current.id, move.cardIndex, move.targetId, move.tool);
+    } else if (move.action === 'rockfall') {
+      E.playRockfallCard(game, current.id, move.cardIndex, move.x, move.y);
+    } else if (move.action === 'map') {
+      E.playMapCard(game, current.id, move.cardIndex, move.x, move.y);
+    } else {
+      E.discardCard(game, current.id, move.cardIndex);
+    }
+
+    if (appState.onlineMode && appState.onlineRole === 'host') {
+      NET.broadcastGameState(game);
+    }
+
+    enterCurrentTurn(false);
+    render();
+  }
+
+  // Unified dispatch for human actions (works for Local, Online Host, AND Online Guest!)
+  function dispatchHumanAction(payload) {
+    const game = appState.game;
+    if (!isMyActiveTurn(game)) return;
+
+    // Online Guest sends to Host
+    if (appState.onlineMode && appState.onlineRole === 'guest') {
+      appState.selectedCardIndex = null;
+      appState.rotated = false;
+      NET.sendActionToHost(payload);
+      render();
+      return;
+    }
+
+    // Local or Online Host executes directly
+    const actorId = game.currentPlayerIndex;
+    let res = { ok: false };
+
+    if (payload.action === 'path') {
+      res = E.playPathCard(game, actorId, payload.cardIndex, payload.x, payload.y, payload.rotated);
+    } else if (payload.action === 'break') {
+      res = E.playBreakCard(game, actorId, payload.cardIndex, payload.targetId);
+    } else if (payload.action === 'repair') {
+      res = E.playRepairCard(game, actorId, payload.cardIndex, payload.targetId, payload.tool);
+    } else if (payload.action === 'rockfall') {
+      res = E.playRockfallCard(game, actorId, payload.cardIndex, payload.x, payload.y);
+    } else if (payload.action === 'map') {
+      res = E.playMapCard(game, actorId, payload.cardIndex, payload.x, payload.y);
+      if (res.ok) {
+        clearAITimer();
+        appState.selectedCardIndex = null;
+        appState.mapPeekModal = { goalType: res.goalType, posKey: res.posKey, viewerId: actorId };
+        if (appState.onlineMode && appState.onlineRole === 'host') {
+          NET.broadcastGameState(game);
+        }
+        render();
+        return;
+      }
+    } else if (payload.action === 'discard') {
+      res = E.discardCard(game, actorId, payload.cardIndex);
+    }
+
+    if (res.ok) {
+      if (appState.onlineMode && appState.onlineRole === 'host') {
+        NET.broadcastGameState(game);
+      }
+      enterCurrentTurn(false);
+      render();
+    }
+  }
+
+  function getSelectedCard() {
+    const game = appState.game;
+    if (!isMyActiveTurn(game)) return null;
+    const me = getViewingHuman(game);
+    if (!me || appState.selectedCardIndex === null) return null;
+    return me.hand[appState.selectedCardIndex] || null;
+  }
+
+  function getCardLabel(card) {
+    if (card.type === 'path') {
+      return card.connected ? tr('cardPath') : tr('cardDeadEnd');
+    }
+    if (card.subtype === 'break') {
+      return tr('cardBreak', { tool: toolName(card.tool) });
+    }
+    if (card.subtype === 'repair') {
+      const names = card.tools.map(toolName).join('/');
+      return tr('cardRepair', { tool: names });
+    }
+    if (card.subtype === 'rockfall') return tr('cardRockfall');
+    if (card.subtype === 'map') return tr('cardMap');
+    return '';
+  }
+
+  function formatLog(entry) {
+    const vars = { ...(entry.vars || {}) };
+    if (vars.toolKey) vars.tool = toolName(vars.toolKey);
+    if (vars.posKey) vars.pos = tr(vars.posKey);
+    return tr(entry.key, vars);
+  }
+
+  function getActionHint(game, current, myTurn, selectedCard, validSpots) {
+    if (!myTurn) {
+      if (current.isAI) return { text: tr('aiThinking', { name: current.name }), warn: false };
+      return { text: tr('onlineWaitingPlayer', { name: current.name }), warn: false };
+    }
+    if (E.isPlayerBroken(current) && (!selectedCard || selectedCard.type === 'path')) {
+      return { text: tr('brokenWarning'), warn: true };
+    }
+    if (!selectedCard) {
+      return { text: tr('hintSelectCard'), warn: false };
+    }
+    if (selectedCard.type === 'path') {
+      if (validSpots.length === 0) {
+        return { text: tr('hintNoValidSpot'), warn: true };
+      }
+      return { text: tr('hintPlacePath'), warn: false };
+    }
+    if (selectedCard.subtype === 'break') return { text: tr('hintSelectPlayerBreak'), warn: false };
+    if (selectedCard.subtype === 'repair') return { text: tr('hintSelectPlayerRepair'), warn: false };
+    if (selectedCard.subtype === 'rockfall') return { text: tr('hintSelectRockfall'), warn: false };
+    if (selectedCard.subtype === 'map') return { text: tr('hintSelectMap'), warn: false };
+    return { text: tr('hintSelectCard'), warn: false };
+  }
+
+  // ==================== RENDERING ====================
+  function renderTopBar() {
+    const g = appState.game;
+    const deckLen = g ? (g.deckCount !== undefined ? g.deckCount : g.deck.length) : 0;
+    const statusHtml =
+      appState.screen === 'game' && g
+        ? `
+          <div class="top-status">
+            ${
+              appState.onlineMode
+                ? `<span class="pill">🌐 ${escHtml(appState.onlineRoomCode)}</span>`
+                : ''
+            }
+            <span class="pill pill-gold">⛏ ${tr('roundLabel', { round: g.round })}</span>
+            <span class="pill">🃏 ${tr('deckLeft')}: ${deckLen} ${tr('cardsUnit')}</span>
+          </div>
+        `
+        : '';
+
+    return `
+      <header class="top-bar">
+        <div class="brand">
+          <div class="brand-logo">S</div>
+          <span class="brand-title">${tr('appTitle')}</span>
+        </div>
+        ${statusHtml}
+        <div class="top-actions">
+          <button class="btn btn-sm" data-action="toggle-rules">📖 ${tr('rulesBtn')}</button>
+          <button class="btn btn-sm" data-action="toggle-lang">🌐 ${tr('langBtn')}</button>
+          ${
+            appState.screen === 'game'
+              ? `<button class="btn btn-sm" data-action="go-lobby">🏠 ${tr('newGameBtn')}</button>`
+              : ''
+          }
+        </div>
+      </header>
+    `;
+  }
+
+  function renderLocalLobbyTab() {
+    const cfg = E.getRoleConfig(appState.playerCount);
+    const totalRoles = cfg.miners + cfg.saboteurs;
+    const rows = [];
+    for (let i = 0; i < appState.playerCount; i++) {
+      const p = appState.lobbyPlayers[i];
+      rows.push(`
+        <div class="player-setup-row">
+          <span class="player-num">${i + 1}</span>
+          <input
+            class="player-input"
+            type="text"
+            maxlength="16"
+            value="${escHtml(p.name)}"
+            placeholder="${tr('playerNamePlaceholder')}"
+            data-player-name="${i}"
+          />
+          <button
+            class="btn btn-sm type-toggle ${p.isAI ? 'is-ai' : 'is-human'}"
+            data-toggle-ai="${i}"
+          >
+            ${p.isAI ? '🤖 ' + tr('playerTypeAI') : '👤 ' + tr('playerTypeHuman')}
+          </button>
+        </div>
+      `);
+    }
+
+    const countPills = [3, 4, 5, 6, 7]
+      .map(
+        (n) => `
+        <button class="count-pill ${appState.playerCount === n ? 'active' : ''}" data-set-count="${n}">
+          ${n}
+        </button>
+      `
+      )
+      .join('');
+
+    return `
+      <div class="preset-row">
+        <button class="btn preset-btn ${appState.preset === 'solo' ? 'active' : ''}" data-preset="solo">${tr('presetSolo')}</button>
+        <button class="btn preset-btn ${appState.preset === 'passplay' ? 'active' : ''}" data-preset="passplay">${tr('presetPassPlay')}</button>
+        <button class="btn preset-btn ${appState.preset === 'mixed' ? 'active' : ''}" data-preset="mixed">${tr('presetMixed')}</button>
+      </div>
+
+      <div class="count-row">
+        <span>${tr('playerCount')}</span>
+        <div class="count-pills">${countPills}</div>
+      </div>
+
+      <div class="player-setup-list">${rows.join('')}</div>
+
+      <div class="role-hint">
+        ${tr('roleDistributionHint', {
+          miners: cfg.miners,
+          saboteurs: cfg.saboteurs,
+          total: totalRoles,
+        })}
+      </div>
+
+      <button class="btn btn-primary start-btn" data-action="start-local-game">
+        ⛏ ${tr('startGame')}
+      </button>
+    `;
+  }
+
+  function renderOnlineLobbyTab() {
+    const errHtml = appState.onlineError
+      ? `<div class="online-error">⚠️ ${escHtml(tr(appState.onlineError.key, appState.onlineError.vars))}</div>`
+      : '';
+
+    if (appState.onlineStatus === 'connecting') {
+      return `
+        <div class="online-panel">
+          <div class="waiting-box">⏳ ${tr('onlineConnecting')}</div>
+          <button class="btn" data-action="leave-online-room">${tr('cancelBtn')}</button>
+        </div>
+      `;
+    }
+
+    if (appState.onlineStatus === 'room') {
+      const isHost = appState.onlineRole === 'host';
+      const count = appState.onlineRoomPlayers.length;
+      const cfg = E.getRoleConfig(Math.max(3, count));
+      const rows = appState.onlineRoomPlayers
+        .map(
+          (p, idx) => `
+          <div class="player-setup-row">
+            <span class="player-num">${idx + 1}</span>
+            <span style="flex:1; font-weight:700;">
+              ${escHtml(p.name)}
+              ${p.isHost ? `<span class="host-badge" style="margin-left:6px;">👑 ${tr('onlineHostBadge')}</span>` : ''}
+              ${p.isAI ? `<span class="tag tag-ai" style="margin-left:6px;">${tr('aiTag')}</span>` : ''}
+              ${idx === appState.myOnlinePlayerId ? `<span class="tag tag-you" style="margin-left:6px;">${tr('youTag')}</span>` : ''}
+            </span>
+            ${
+              isHost && p.isAI
+                ? `<button class="btn btn-sm btn-danger" data-remove-room-ai="${idx}">${tr('onlineRemoveAI')}</button>`
+                : ''
+            }
+          </div>
+        `
+        )
+        .join('');
+
+      return `
+        <div class="online-panel">
+          ${errHtml}
+          <div class="room-code-banner">
+            <div>
+              <div style="font-size:0.76rem; color:var(--text-muted);">${tr('onlineRoomCodeLabel')}</div>
+              <div class="room-code-value">${escHtml(appState.onlineRoomCode)}</div>
+            </div>
+            <div class="room-copy-actions">
+              <button class="btn btn-sm" data-action="copy-room-code">
+                📋 ${appState.copiedNotice === 'code' ? tr('onlineCopied') : tr('onlineCopyCode')}
+              </button>
+              <button class="btn btn-sm" data-action="copy-room-link">
+                🔗 ${appState.copiedNotice === 'link' ? tr('onlineCopied') : tr('onlineCopyLink')}
+              </button>
+            </div>
+          </div>
+
+          <div class="room-roster-header">
+            <span>${tr('onlinePlayersInRoom', { count })}</span>
+            ${
+              isHost && count < 7
+                ? `<button class="btn btn-sm" data-action="add-room-ai">${tr('onlineAddAI')}</button>`
+                : ''
+            }
+          </div>
+
+          <div class="player-setup-list">${rows}</div>
+
+          ${
+            count >= 3
+              ? `<div class="role-hint">${tr('roleDistributionHint', {
+                  miners: cfg.miners,
+                  saboteurs: cfg.saboteurs,
+                  total: cfg.miners + cfg.saboteurs,
+                })}</div>`
+              : `<div class="role-hint" style="color:#fbbf24;">${tr('onlineNeedMorePlayers')}</div>`
+          }
+
+          ${
+            isHost
+              ? `<button class="btn btn-primary start-btn" data-action="start-online-match" ${count < 3 ? 'disabled' : ''}>
+                  ${tr('onlineStartMatch')}
+                </button>`
+              : `<div class="waiting-box">⏳ ${tr('onlineWaitingHost')}</div>`
+          }
+
+          <button class="btn" data-action="leave-online-room">${tr('onlineLeaveRoom')}</button>
+        </div>
+      `;
+    }
+
+    // Idle: Create or Join
+    return `
+      <div class="online-panel">
+        ${errHtml}
+        <div class="online-field">
+          <label>${tr('onlineYourName')}</label>
+          <input
+            class="player-input"
+            type="text"
+            maxlength="16"
+            value="${escHtml(appState.onlineName)}"
+            placeholder="${tr('playerNamePlaceholder')}"
+            data-online-name
+          />
+        </div>
+
+        <button class="btn btn-primary start-btn" data-action="create-online-room">
+          🏠 ${tr('onlineCreateRoom')}
+        </button>
+
+        <div class="online-divider">${tr('onlineOrJoin')}</div>
+
+        <div class="join-row">
+          <input
+            class="player-input room-code-input"
+            type="text"
+            maxlength="8"
+            value="${escHtml(appState.onlineJoinCode)}"
+            placeholder="${tr('onlineRoomCodePlaceholder')}"
+            data-online-join-code
+          />
+          <button class="btn btn-primary" data-action="join-online-room" style="min-width:120px;">
+            🚀 ${tr('onlineJoinRoom')}
+          </button>
+        </div>
+
+        <div class="online-tip">${tr('onlineTip')}</div>
+      </div>
+    `;
+  }
+
+  function renderLobby() {
+    return `
+      <main class="lobby-wrap">
+        <section class="lobby-card">
+          <div class="lobby-header">
+            <h1>⛏ ${tr('appTitle')}</h1>
+            <p>${tr('subtitle')}</p>
+          </div>
+
+          <div class="mode-tabs">
+            <button
+              class="mode-tab ${appState.lobbyTab === 'local' ? 'active' : ''}"
+              data-lobby-tab="local"
+            >
+              ${tr('modeLocal')}
+            </button>
+            <button
+              class="mode-tab ${appState.lobbyTab === 'online' ? 'active' : ''}"
+              data-lobby-tab="online"
+            >
+              ${tr('modeOnline')}
+            </button>
+          </div>
+
+          ${appState.lobbyTab === 'local' ? renderLocalLobbyTab() : renderOnlineLobbyTab()}
+        </section>
+      </main>
+    `;
+  }
+
+  function renderGame() {
+    const game = appState.game;
+    const current = game.players[game.currentPlayerIndex];
+    const viewingHuman = getViewingHuman(game);
+    const myTurn = isMyActiveTurn(game);
+    const selectedCard = getSelectedCard();
+
+    const validSpots =
+      myTurn &&
+      selectedCard &&
+      selectedCard.type === 'path' &&
+      !E.isPlayerBroken(current)
+        ? E.getValidPlacements(game.board, selectedCard, appState.rotated)
+        : [];
+
+    const reachable = E.getReachableConnectedCells(game.board);
+
+    // 1. Secret Role Panel
+    let roleHtml = '';
+    if (viewingHuman && viewingHuman.role) {
+      const isMiner = viewingHuman.role === 'miner';
+      roleHtml = `
+        <div class="role-card">
+          <div class="role-card-header">
+            <span>${tr('yourRole')} (${escHtml(viewingHuman.name)})</span>
+            <button class="btn btn-sm" data-action="toggle-role">
+              ${appState.roleVisible ? tr('roleHideBtn') : tr('roleShowBtn')}
+            </button>
+          </div>
+          ${
+            appState.roleVisible
+              ? `
+                <div class="role-badge">
+                  <div class="role-icon ${isMiner ? 'miner' : 'saboteur'}">
+                    ${isMiner ? '⛏️' : '💣'}
+                  </div>
+                  <div>
+                    <div class="role-name ${isMiner ? 'miner' : 'saboteur'}">
+                      ${isMiner ? tr('roleMiner') : tr('roleSaboteur')}
+                    </div>
+                    <div class="role-desc">
+                      ${isMiner ? tr('roleMinerDesc') : tr('roleSaboteurDesc')}
+                    </div>
+                  </div>
+                </div>
+              `
+              : `<div class="role-hidden-box" data-action="toggle-role">🔒 ${tr('roleHidden')}</div>`
+          }
+        </div>
+      `;
+    }
+
+    // 2. Player Roster
+    const rosterHtml = game.players
+      .map((p) => {
+        const isTurn = p.id === current.id && game.phase === 'playing';
+        let targetClass = '';
+        let targetAttr = '';
+
+        if (myTurn && selectedCard && selectedCard.type === 'action') {
+          if (selectedCard.subtype === 'break' && !p.broken[selectedCard.tool]) {
+            targetClass = 'targetable-break';
+            targetAttr = `data-target-player="${p.id}"`;
+          } else if (
+            selectedCard.subtype === 'repair' &&
+            selectedCard.tools.some((tl) => p.broken[tl])
+          ) {
+            targetClass = 'targetable-repair';
+            targetAttr = `data-target-player="${p.id}"`;
+          }
+        }
+
+        const toolsHtml = E.TOOLS.map(
+          (tl) => `
+            <span class="tool-slot ${p.broken[tl] ? 'broken' : ''}" title="${toolName(tl)}">
+              ${SVG.toolIconSVG(tl, 17, p.broken[tl])}
+            </span>
+          `
+        ).join('');
+
+        const handNum = p.handCount !== undefined ? p.handCount : p.hand.length;
+
+        return `
+          <div class="player-tile ${isTurn ? 'active-turn' : ''} ${targetClass}" ${targetAttr}>
+            <div class="player-tile-top">
+              <div class="player-name-wrap">
+                <span class="player-name-text">${escHtml(p.name)}</span>
+                ${
+                  p.isAI
+                    ? `<span class="tag tag-ai">${tr('aiTag')}</span>`
+                    : viewingHuman && p.id === viewingHuman.id
+                    ? `<span class="tag tag-you">${tr('youTag')}</span>`
+                    : ''
+                }
+              </div>
+              <div class="player-stats">
+                <span>🃏${handNum}</span>
+                <span class="gold-stat">🪙${p.gold}</span>
+              </div>
+            </div>
+            <div class="tools-row">${toolsHtml}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    // 3. Board Cells
+    const boardCellsHtml = [];
+    for (const cell of Object.values(game.board)) {
+      const left = cell.x * CELL_SIZE;
+      const top = cell.y * CELL_SIZE;
+      const key = E.cellKey(cell.x, cell.y);
+
+      const isRockfallTarget =
+        myTurn &&
+        selectedCard &&
+        selectedCard.type === 'action' &&
+        selectedCard.subtype === 'rockfall' &&
+        cell.kind === 'path';
+
+      const isMapTarget =
+        myTurn &&
+        selectedCard &&
+        selectedCard.type === 'action' &&
+        selectedCard.subtype === 'map' &&
+        cell.kind === 'goal' &&
+        !cell.revealed;
+
+      const peeked =
+        viewingHuman && cell.kind === 'goal' && !cell.revealed
+          ? (viewingHuman.knownGoals && viewingHuman.knownGoals[key]) || null
+          : null;
+
+      const svgHtml = SVG.renderPathSVG(cell, cell.rotated, {
+        kind: cell.kind,
+        revealed: cell.revealed,
+        goalType: cell.goalType,
+        reachable: reachable.has(key),
+        peeked,
+      });
+
+      const extraClass = isRockfallTarget
+        ? 'rockfall-target'
+        : isMapTarget
+        ? 'map-target'
+        : '';
+
+      const clickAttr = isRockfallTarget
+        ? `data-rockfall="${cell.x},${cell.y}"`
+        : isMapTarget
+        ? `data-map-goal="${cell.x},${cell.y}"`
+        : '';
+
+      boardCellsHtml.push(`
+        <div class="board-cell ${extraClass}" style="left:${left}px; top:${top}px;" ${clickAttr}>
+          ${svgHtml}
+        </div>
+      `);
+    }
+
+    for (const spot of validSpots) {
+      const left = spot.x * CELL_SIZE;
+      const top = spot.y * CELL_SIZE;
+      const previewSvg = SVG.renderPathSVG(selectedCard, appState.rotated, {});
+      boardCellsHtml.push(`
+        <div
+          class="board-cell valid-spot"
+          style="left:${left}px; top:${top}px;"
+          data-place-spot="${spot.x},${spot.y}"
+        >
+          <div class="valid-spot-box">
+            <div class="spot-preview">${previewSvg}</div>
+          </div>
+        </div>
+      `);
+    }
+
+    // 4. Action Hint & Log
+    const hint = getActionHint(game, current, myTurn, selectedCard, validSpots);
+    const logsHtml = game.logs
+      .slice(0, 40)
+      .map(
+        (entry) =>
+          `<div class="log-item tone-${entry.tone || 'normal'}">${escHtml(formatLog(entry))}</div>`
+      )
+      .join('');
+
+    // 5. Hand Dock
+    const handOwner = viewingHuman;
+    const canInteractHand = myTurn && handOwner && handOwner.id === current.id;
+    const handCardsHtml = handOwner
+      ? handOwner.hand
+          .map((card, idx) => {
+            const isSel = canInteractHand && appState.selectedCardIndex === idx;
+            const artHtml =
+              card.type === 'path'
+                ? SVG.renderPathSVG(card, isSel ? appState.rotated : false, {})
+                : SVG.renderActionCardSVG(card);
+            return `
+              <div
+                class="hand-card ${isSel ? 'selected' : ''} ${!canInteractHand ? 'disabled-card' : ''}"
+                data-select-card="${idx}"
+              >
+                <div class="hand-card-art">${artHtml}</div>
+                <div class="hand-card-label">${escHtml(getCardLabel(card))}</div>
+              </div>
+            `;
+          })
+          .join('')
+      : '';
+
+    const canRotate = canInteractHand && selectedCard && selectedCard.type === 'path';
+    const canDiscard = canInteractHand && selectedCard !== null;
+
+    return `
+      <main class="game-shell">
+        <aside class="left-panel">
+          ${roleHtml}
+          <div class="roster-list">${rosterHtml}</div>
+        </aside>
+
+        <section class="board-viewport" id="boardViewport">
+          <div class="turn-banner">
+            ${
+              current.isAI
+                ? `🤖 ${tr('aiThinking', { name: current.name })}`
+                : myTurn
+                ? `⛏ ${tr('turnOf', { name: current.name })}`
+                : `⏳ ${tr('onlineWaitingPlayer', { name: current.name })}`
+            }
+          </div>
+          <div
+            class="board-canvas"
+            id="boardCanvas"
+            style="transform: translate(${appState.panX}px, ${appState.panY}px) scale(${appState.zoom});"
+          >
+            ${boardCellsHtml.join('')}
+          </div>
+          <div class="board-controls">
+            <button class="btn btn-sm" data-action="zoom-out">－</button>
+            <button class="btn btn-sm" data-action="zoom-reset">🎯 ${tr('zoomReset')}</button>
+            <button class="btn btn-sm" data-action="zoom-in">＋</button>
+          </div>
+        </section>
+
+        <aside class="right-panel">
+          <div class="hint-box ${hint.warn ? 'warn' : ''}">${escHtml(hint.text)}</div>
+          <div class="log-header">${tr('logTitle')}</div>
+          <div class="log-list">${logsHtml}</div>
+        </aside>
+
+        <section class="hand-dock">
+          <div class="hand-toolbar">
+            <span class="hand-title">${tr('handTitle')}</span>
+            <div class="hand-actions">
+              <button class="btn btn-sm" data-action="rotate-card" ${canRotate ? '' : 'disabled'}>
+                🔄 ${tr('rotateBtn')}
+              </button>
+              <button class="btn btn-sm btn-danger" data-action="discard-card" ${canDiscard ? '' : 'disabled'}>
+                🗑 ${tr('discardBtn')}
+              </button>
+              ${
+                selectedCard
+                  ? `<button class="btn btn-sm" data-action="cancel-card">${tr('cancelBtn')}</button>`
+                  : ''
+              }
+            </div>
+          </div>
+          <div class="hand-cards">${handCardsHtml}</div>
+        </section>
+      </main>
+    `;
+  }
+
+  function renderModals() {
+    const game = appState.game;
+    let html = '';
+
+    // 1. Pass & Play Privacy Curtain (Local Mode only)
+    if (
+      appState.screen === 'game' &&
+      !appState.onlineMode &&
+      game &&
+      game.phase === 'playing' &&
+      appState.passCurtainForPlayerId !== null
+    ) {
+      const nextP = game.players[appState.passCurtainForPlayerId];
+      html += `
+        <div class="overlay">
+          <div class="modal pass-curtain">
+            <h2>🔒 ${tr('passScreenTitle')}</h2>
+            <p>${tr('passScreenSub', { name: nextP.name })}</p>
+            <button class="btn btn-primary" data-action="dismiss-pass">
+              ${tr('passScreenBtn', { name: nextP.name })}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. Map Peek Modal
+    if (appState.mapPeekModal) {
+      const isGold = appState.mapPeekModal.goalType === 'gold';
+      const goalSvg = SVG.renderPathSVG(
+        { open: { N: true, E: true, S: true, W: true }, connected: true },
+        false,
+        { kind: 'goal', revealed: true, goalType: appState.mapPeekModal.goalType }
+      );
+      html += `
+        <div class="overlay">
+          <div class="modal">
+            <h2>🗺️ ${tr('mapPeekTitle')}</h2>
+            <div class="map-result-box">
+              <div class="map-result-icon">${goalSvg}</div>
+              <strong style="color:${isGold ? '#facc15' : '#a8a29e'}; font-size:1.1rem;">
+                ${isGold ? tr('cardGoalGold') : tr('cardGoalStone')}
+              </strong>
+              <p style="margin:0;">${isGold ? tr('mapPeekGold') : tr('mapPeekStone')}</p>
+            </div>
+            <div class="modal-actions">
+              <button class="btn btn-primary" data-action="close-map-peek">${tr('mapPeekClose')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 3. Dual Repair Choice Modal
+    if (appState.repairChoiceModal) {
+      const { tools } = appState.repairChoiceModal;
+      const btns = tools
+        .map(
+          (tl) => `
+          <button class="btn btn-primary" data-confirm-repair="${tl}">
+            ${SVG.toolIconSVG(tl, 20, false)} ${toolName(tl)}
+          </button>
+        `
+        )
+        .join('');
+      html += `
+        <div class="overlay">
+          <div class="modal" style="text-align:center;">
+            <h2>🔧 ${tr('chooseRepairTool')}</h2>
+            <div class="tool-choice-row">${btns}</div>
+            <div class="modal-actions">
+              <button class="btn" data-action="cancel-repair-modal">${tr('cancelBtn')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 4. Round End Modal
+    if (appState.screen === 'game' && game && game.phase === 'round_end' && game.roundResult) {
+      const res = game.roundResult;
+      const isMinerWin = res.winnerRole === 'miner';
+      const rows = game.players
+        .map((p) => {
+          const earned = res.earnings[p.id] || 0;
+          const isM = p.role === 'miner';
+          return `
+            <div class="summary-row">
+              <div>
+                <strong>${escHtml(p.name)}</strong>
+                <span style="margin-left:8px; color:${isM ? '#facc15' : '#f87171'}; font-size:0.82rem;">
+                  ${isM ? '⛏️ ' + tr('roleMiner') : '💣 ' + tr('roleSaboteur')}
+                </span>
+              </div>
+              <div>
+                ${
+                  earned > 0
+                    ? `<span style="color:#4ade80; font-weight:700; margin-right:10px;">${tr('goldEarned', { n: earned })}</span>`
+                    : ''
+                }
+                <span style="color:#facc15; font-weight:700;">🪙 ${p.gold}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const isFinal = game.round >= game.maxRounds;
+      const canControlNext = !appState.onlineMode || appState.onlineRole === 'host';
+
+      html += `
+        <div class="overlay">
+          <div class="modal">
+            <h2>${isMinerWin ? '🏆 ' + tr('roundEndMinerWin') : '💣 ' + tr('roundEndSaboteurWin')}</h2>
+            <p>
+              ${
+                isMinerWin
+                  ? tr('roundEndSubMiner', { winner: res.winningPlayerName })
+                  : tr('roundEndSubSaboteur')
+              }
+            </p>
+            <div class="log-header" style="margin-top:12px;">${tr('roundRolesReveal')}</div>
+            <div class="summary-list">${rows}</div>
+            <div class="modal-actions">
+              ${
+                canControlNext
+                  ? `<button class="btn btn-primary" data-action="${isFinal ? 'show-game-over' : 'next-round'}">
+                      ${isFinal ? tr('finishGameBtn') : tr('nextRoundBtn', { next: game.round + 1 })}
+                    </button>`
+                  : `<span style="color:var(--amber-bright); font-size:0.88rem; font-weight:600;">⏳ ${tr('onlineWaitHostNextRound')}</span>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 5. Final Game Over Podium
+    if (appState.screen === 'game' && game && game.phase === 'game_over') {
+      const sorted = game.players.slice().sort((a, b) => b.gold - a.gold);
+      const topGold = sorted[0].gold;
+      const winners = sorted
+        .filter((p) => p.gold === topGold)
+        .map((p) => p.name)
+        .join(', ');
+
+      const rows = sorted
+        .map(
+          (p, idx) => `
+          <div class="summary-row ${p.gold === topGold ? 'rank-1' : ''}">
+            <div>
+              <strong>#${idx + 1} ${escHtml(p.name)}</strong>
+            </div>
+            <span style="color:#facc15; font-weight:800;">🪙 ${tr('totalGold', { n: p.gold })}</span>
+          </div>
+        `
+        )
+        .join('');
+
+      const canRestart = !appState.onlineMode || appState.onlineRole === 'host';
+
+      html += `
+        <div class="overlay">
+          <div class="modal">
+            <h2>${tr('gameOverTitle')}</h2>
+            <p style="color:#facc15; font-weight:700; font-size:1rem;">
+              ${tr('winnerBanner', { names: winners, gold: topGold })}
+            </p>
+            <div class="summary-list">${rows}</div>
+            <div class="modal-actions">
+              <button class="btn" data-action="go-lobby">${tr('backToLobbyBtn')}</button>
+              ${
+                canRestart
+                  ? `<button class="btn btn-primary" data-action="${appState.onlineMode ? 'start-online-match' : 'start-local-game'}">${tr('playAgainBtn')}</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 6. Rules Modal
+    if (appState.showRules) {
+      html += `
+        <div class="overlay" data-action="close-rules-bg">
+          <div class="modal">
+            <h2>📖 ${tr('rulesTitle')}</h2>
+            <div class="rules-body">${tr('rulesHtml')}</div>
+            <div class="modal-actions">
+              <button class="btn btn-primary" data-action="toggle-rules">${tr('closeBtn')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return html;
+  }
+
+  function render() {
+    const root = document.getElementById('app');
+    root.innerHTML =
+      renderTopBar() +
+      (appState.screen === 'lobby' ? renderLobby() : renderGame()) +
+      renderModals();
+
+    bindBoardPanEvents();
+  }
+
+  // ==================== EVENTS ====================
+  function bindBoardPanEvents() {
+    const vp = document.getElementById('boardViewport');
+    if (!vp) return;
+
+    vp.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.board-cell.valid-spot, .board-cell.rockfall-target, .board-cell.map-target, .board-controls')) {
+        return;
+      }
+      appState.isDragging = true;
+      appState.dragStartX = e.clientX;
+      appState.dragStartY = e.clientY;
+      appState.dragOriginPanX = appState.panX;
+      appState.dragOriginPanY = appState.panY;
+    });
+
+    vp.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.08 : -0.08;
+        appState.zoom = Math.max(0.45, Math.min(1.5, appState.zoom + delta));
+        const canvas = document.getElementById('boardCanvas');
+        if (canvas) {
+          canvas.style.transform = `translate(${appState.panX}px, ${appState.panY}px) scale(${appState.zoom})`;
+        }
+      },
+      { passive: false }
+    );
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (!appState.isDragging) return;
+    appState.panX = appState.dragOriginPanX + (e.clientX - appState.dragStartX);
+    appState.panY = appState.dragOriginPanY + (e.clientY - appState.dragStartY);
+    const canvas = document.getElementById('boardCanvas');
+    if (canvas) {
+      canvas.style.transform = `translate(${appState.panX}px, ${appState.panY}px) scale(${appState.zoom})`;
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    appState.isDragging = false;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (appState.screen !== 'game') return;
+    if (e.key === 'r' || e.key === 'R') {
+      const sel = getSelectedCard();
+      if (sel && sel.type === 'path') {
+        appState.rotated = !appState.rotated;
+        render();
+      }
+    } else if (e.key === 'Escape') {
+      if (appState.showRules) {
+        appState.showRules = false;
+        render();
+      } else if (appState.selectedCardIndex !== null) {
+        appState.selectedCardIndex = null;
+        appState.rotated = false;
+        render();
+      }
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    const idxStr = e.target.getAttribute('data-player-name');
+    if (idxStr !== null) {
+      appState.lobbyPlayers[Number(idxStr)].name = e.target.value;
+      return;
+    }
+    if (e.target.hasAttribute('data-online-name')) {
+      appState.onlineName = e.target.value;
+      return;
+    }
+    if (e.target.hasAttribute('data-online-join-code')) {
+      appState.onlineJoinCode = e.target.value.toUpperCase();
+    }
+  });
+
+  function copyText(text, type) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    appState.copiedNotice = type;
+    render();
+    setTimeout(() => {
+      if (appState.copiedNotice === type) {
+        appState.copiedNotice = '';
+        render();
+      }
+    }, 1800);
+  }
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest(
+      '[data-action], [data-lobby-tab], [data-preset], [data-set-count], [data-toggle-ai], [data-remove-room-ai], [data-select-card], [data-place-spot], [data-target-player], [data-rockfall], [data-map-goal], [data-confirm-repair]'
+    );
+    if (!el) return;
+
+    const lobbyTab = el.getAttribute('data-lobby-tab');
+    if (lobbyTab) {
+      appState.lobbyTab = lobbyTab;
+      appState.onlineError = null;
+      render();
+      return;
+    }
+
+    const action = el.getAttribute('data-action');
+    if (action === 'toggle-lang') {
+      appState.lang = appState.lang === 'zh' ? 'en' : 'zh';
+      render();
+      return;
+    }
+    if (action === 'toggle-rules') {
+      appState.showRules = !appState.showRules;
+      render();
+      return;
+    }
+    if (action === 'close-rules-bg') {
+      if (e.target === el) {
+        appState.showRules = false;
+        render();
+      }
+      return;
+    }
+    if (action === 'go-lobby') {
+      clearAITimer();
+      NET.disconnect();
+      appState.onlineMode = false;
+      appState.onlineRole = null;
+      appState.onlineStatus = 'idle';
+      appState.screen = 'lobby';
+      render();
+      return;
+    }
+    if (action === 'start-local-game') {
+      startLocalGame();
+      return;
+    }
+    if (action === 'create-online-room') {
+      appState.onlineError = null;
+      appState.onlineStatus = 'connecting';
+      render();
+      NET.createRoom(appState.onlineName);
+      return;
+    }
+    if (action === 'join-online-room') {
+      if (!appState.onlineJoinCode.trim()) return;
+      appState.onlineError = null;
+      appState.onlineStatus = 'connecting';
+      render();
+      NET.joinRoom(appState.onlineJoinCode, appState.onlineName);
+      return;
+    }
+    if (action === 'leave-online-room') {
+      NET.disconnect();
+      appState.onlineStatus = 'idle';
+      appState.onlineRole = null;
+      appState.onlineRoomCode = '';
+      appState.onlineRoomPlayers = [];
+      render();
+      return;
+    }
+    if (action === 'add-room-ai') {
+      const botNames = ['礦工阿明', '老陳', '阿美', '大舊衰', '鬍鬚張', '小強'];
+      const used = new Set(appState.onlineRoomPlayers.map((p) => p.name));
+      const pick = botNames.find((n) => !used.has(n)) || `AI ${appState.onlineRoomPlayers.length + 1}`;
+      NET.addAIBot(pick);
+      return;
+    }
+    if (action === 'start-online-match') {
+      startOnlineMatchAsHost();
+      return;
+    }
+    if (action === 'copy-room-code') {
+      copyText(appState.onlineRoomCode, 'code');
+      return;
+    }
+    if (action === 'copy-room-link') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', appState.onlineRoomCode);
+      copyText(url.toString(), 'link');
+      return;
+    }
+    if (action === 'toggle-role') {
+      appState.roleVisible = !appState.roleVisible;
+      render();
+      return;
+    }
+    if (action === 'dismiss-pass') {
+      appState.passCurtainForPlayerId = null;
+      render();
+      return;
+    }
+    if (action === 'rotate-card') {
+      appState.rotated = !appState.rotated;
+      render();
+      return;
+    }
+    if (action === 'cancel-card') {
+      appState.selectedCardIndex = null;
+      appState.rotated = false;
+      render();
+      return;
+    }
+    if (action === 'discard-card') {
+      if (appState.selectedCardIndex !== null) {
+        dispatchHumanAction({ action: 'discard', cardIndex: appState.selectedCardIndex });
+      }
+      return;
+    }
+    if (action === 'close-map-peek') {
+      appState.mapPeekModal = null;
+      if (!appState.onlineMode || appState.onlineRole === 'host') {
+        enterCurrentTurn(false);
+      }
+      render();
+      return;
+    }
+    if (action === 'cancel-repair-modal') {
+      appState.repairChoiceModal = null;
+      render();
+      return;
+    }
+    if (action === 'next-round') {
+      E.startNextRound(appState.game);
+      resetBoardCamera();
+      if (appState.onlineMode && appState.onlineRole === 'host') {
+        NET.broadcastGameState(appState.game);
+      }
+      enterCurrentTurn(true);
+      render();
+      return;
+    }
+    if (action === 'show-game-over') {
+      appState.game.phase = 'game_over';
+      if (appState.onlineMode && appState.onlineRole === 'host') {
+        NET.broadcastGameState(appState.game);
+      }
+      render();
+      return;
+    }
+    if (action === 'zoom-in') {
+      appState.zoom = Math.min(1.5, appState.zoom + 0.12);
+      render();
+      return;
+    }
+    if (action === 'zoom-out') {
+      appState.zoom = Math.max(0.45, appState.zoom - 0.12);
+      render();
+      return;
+    }
+    if (action === 'zoom-reset') {
+      resetBoardCamera();
+      render();
+      return;
+    }
+
+    // Local lobby controls
+    const preset = el.getAttribute('data-preset');
+    if (preset) {
+      applyPreset(preset);
+      return;
+    }
+    const countStr = el.getAttribute('data-set-count');
+    if (countStr) {
+      appState.playerCount = Number(countStr);
+      render();
+      return;
+    }
+    const toggleAiStr = el.getAttribute('data-toggle-ai');
+    if (toggleAiStr !== null) {
+      const idx = Number(toggleAiStr);
+      appState.lobbyPlayers[idx].isAI = !appState.lobbyPlayers[idx].isAI;
+      render();
+      return;
+    }
+    const removeAiStr = el.getAttribute('data-remove-room-ai');
+    if (removeAiStr !== null) {
+      NET.removeAIBot(Number(removeAiStr));
+      return;
+    }
+
+    // In-game card & board interactions
+    const game = appState.game;
+    if (!isMyActiveTurn(game)) return;
+    const me = getViewingHuman(game);
+    if (!me) return;
+
+    const cardIdxStr = el.getAttribute('data-select-card');
+    if (cardIdxStr !== null) {
+      const idx = Number(cardIdxStr);
+      appState.selectedCardIndex = appState.selectedCardIndex === idx ? null : idx;
+      appState.rotated = false;
+      render();
+      return;
+    }
+
+    const placeSpot = el.getAttribute('data-place-spot');
+    if (placeSpot && appState.selectedCardIndex !== null) {
+      const [x, y] = placeSpot.split(',').map(Number);
+      dispatchHumanAction({
+        action: 'path',
+        cardIndex: appState.selectedCardIndex,
+        x,
+        y,
+        rotated: appState.rotated,
+      });
+      return;
+    }
+
+    const targetPlayerStr = el.getAttribute('data-target-player');
+    if (targetPlayerStr !== null && appState.selectedCardIndex !== null) {
+      const targetId = Number(targetPlayerStr);
+      const card = me.hand[appState.selectedCardIndex];
+      if (!card || card.type !== 'action') return;
+      if (card.subtype === 'break') {
+        dispatchHumanAction({
+          action: 'break',
+          cardIndex: appState.selectedCardIndex,
+          targetId,
+        });
+      } else if (card.subtype === 'repair') {
+        const target = game.players[targetId];
+        const fixable = card.tools.filter((tl) => target.broken[tl]);
+        if (fixable.length === 1) {
+          dispatchHumanAction({
+            action: 'repair',
+            cardIndex: appState.selectedCardIndex,
+            targetId,
+            tool: fixable[0],
+          });
+        } else if (fixable.length > 1) {
+          appState.repairChoiceModal = {
+            cardIndex: appState.selectedCardIndex,
+            targetId,
+            tools: fixable,
+          };
+          render();
+        }
+      }
+      return;
+    }
+
+    const confirmRepairTool = el.getAttribute('data-confirm-repair');
+    if (confirmRepairTool && appState.repairChoiceModal) {
+      const { cardIndex, targetId } = appState.repairChoiceModal;
+      appState.repairChoiceModal = null;
+      dispatchHumanAction({
+        action: 'repair',
+        cardIndex,
+        targetId,
+        tool: confirmRepairTool,
+      });
+      return;
+    }
+
+    const rockfallStr = el.getAttribute('data-rockfall');
+    if (rockfallStr && appState.selectedCardIndex !== null) {
+      const [x, y] = rockfallStr.split(',').map(Number);
+      dispatchHumanAction({
+        action: 'rockfall',
+        cardIndex: appState.selectedCardIndex,
+        x,
+        y,
+      });
+      return;
+    }
+
+    const mapGoalStr = el.getAttribute('data-map-goal');
+    if (mapGoalStr && appState.selectedCardIndex !== null) {
+      const [x, y] = mapGoalStr.split(',').map(Number);
+      dispatchHumanAction({
+        action: 'map',
+        cardIndex: appState.selectedCardIndex,
+        x,
+        y,
+      });
+    }
+  });
+
+  render();
+})();
